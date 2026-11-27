@@ -41,15 +41,17 @@ export function renderViewActions(el, ctx) {
   const view = ctx.activeView();
   if (sameViewConfig(ctx.ui.config, view.config)) return el.replaceChildren();
   const custom = view.id !== 'all';
+  const dot = () => h('span', { class: 'sep', 'aria-hidden': 'true' }, '·');
   fill(el,
-    h('span', { class: 'unsaved' }, 'Unsaved changes'),
-    custom && h('button', { type: 'button', class: 'btn btn-sm primary', onclick: () => ctx.updateCurrentView() }, 'Save'),
+    custom && h('button', { type: 'button', class: 'quiet-link', onclick: () => ctx.updateCurrentView() }, 'Save'),
+    custom && dot(),
     h(
       'button',
-      { type: 'button', class: `btn btn-sm${custom ? '' : ' primary'}`, onclick: (e) => openSaveView(e.currentTarget, ctx) },
+      { type: 'button', class: 'quiet-link', ...menuButtonAttrs('save-view'), onclick: (e) => openSaveView(e.currentTarget, ctx) },
       custom ? 'Save as new' : 'Save view',
     ),
-    h('button', { type: 'button', class: 'btn btn-sm ghost', onclick: () => ctx.selectView(view.id) }, 'Reset'),
+    dot(),
+    h('button', { type: 'button', class: 'quiet-link', onclick: () => ctx.selectView(view.id) }, 'Reset'),
   );
 }
 
@@ -72,7 +74,7 @@ export function renderFilters(el, ctx) {
       {
         type: 'button',
         class: `chip-btn${selected.length ? ' active' : ''}${selected.length && exclude ? ' exclude' : ''}`,
-        'aria-haspopup': 'true',
+        ...menuButtonAttrs(`filter:${field.id}`),
         'aria-label': `Filter by ${field.name}${summary ? `: ${exclude ? 'not ' : ''}${summary}` : ''}`,
         onclick: (event) => openFilter(event.currentTarget, field, choices, ctx),
       },
@@ -102,11 +104,11 @@ export function renderGroupControl(el, ctx) {
       'button',
       {
         type: 'button',
-        class: `chip-btn${current ? ' active' : ''}`,
-        'aria-haspopup': 'true',
+        class: `quiet-btn${current ? ' active' : ''}`,
+        ...menuButtonAttrs('group'),
         'aria-label': `Group by: ${current?.name ?? 'None'}`,
         onclick: (event) =>
-          openPopover(event.currentTarget, [
+          openPopover(event.currentTarget, 'group', [
             h('p', { class: 'popover-title' }, 'Group by'),
             h(
               'ul',
@@ -135,8 +137,8 @@ export function renderGroupControl(el, ctx) {
           ]),
       },
       icon('board', 14),
-      h('span', null, 'Group'),
-      h('span', { class: 'chip-value' }, current?.name ?? 'None'),
+      h('span', null, current ? 'Grouped by' : 'Group'),
+      current && h('span', { class: 'quiet-value' }, current.name),
       icon('chevron', 14),
     ),
   );
@@ -144,12 +146,50 @@ export function renderGroupControl(el, ctx) {
 
 // ---- Popovers ---------------------------------------------------------------
 
-/** Opens the shared popover under an anchor. @param {HTMLElement} anchor @param {Array<Node | null | false>} children */
-function openPopover(anchor, children, align = 'left') {
+// One shared popover. Each button that opens it has a key, so clicking the same button again
+// closes it (a toggle), and its aria-expanded stays right even when the toolbar re-renders.
+let openKey = '';
+let lastClosed = { key: '', at: 0 };
+let listening = false;
+
+/** Attributes for a button that opens a popover menu. @param {string} key */
+function menuButtonAttrs(key) {
+  return { 'aria-haspopup': 'true', 'aria-expanded': String(openKey === key), dataset: { popover: key } };
+}
+
+function setExpanded(key, open) {
+  document.querySelectorAll(`[data-popover="${CSS.escape(key)}"]`).forEach((b) => b.setAttribute('aria-expanded', String(open)));
+}
+
+/**
+ * Opens the shared popover under an anchor, or closes it if this anchor's popover is already open.
+ * @param {HTMLElement} anchor @param {string} key @param {Array<Node | null | false>} children
+ */
+function openPopover(anchor, key, children, align = 'left') {
   const el = popover();
-  fill(el, ...children.filter(Boolean));
+  if (!listening) {
+    listening = true;
+    // beforetoggle fires synchronously (toggle is queued), so state never lags behind.
+    el.addEventListener('beforetoggle', (event) => {
+      if (/** @type {ToggleEvent} */ (event).newState !== 'closed') return;
+      lastClosed = { key: openKey, at: performance.now() };
+      setExpanded(openKey, false);
+      openKey = '';
+    });
+  }
+  // Clicking the open popover's own button: the browser's light dismiss already closed it on
+  // pointerdown (or, with the keyboard, it's still open). Either way, this click means "close".
+  if (openKey === key && el.matches(':popover-open')) return el.hidePopover();
+  if (lastClosed.key === key && performance.now() - lastClosed.at < 400) {
+    lastClosed = { key: '', at: 0 };
+    return;
+  }
+
+  fill(el, ...children);
   if (el.matches(':popover-open')) el.hidePopover();
   el.showPopover();
+  openKey = key;
+  setExpanded(key, true);
   const rect = anchor.getBoundingClientRect();
   const width = el.offsetWidth;
   const left = align === 'right' ? rect.right - width : rect.left;
@@ -184,7 +224,7 @@ function openFilter(anchor, field, choices, ctx) {
       label,
     );
 
-  openPopover(anchor, [
+  openPopover(anchor, `filter:${field.id}`, [
     h('p', { class: 'popover-title' }, field.name),
     h('div', { class: 'seg filter-mode', role: 'group', 'aria-label': 'Filter mode' }, modeButton(false, 'Show only'), modeButton(true, 'Hide')),
     choices.length === 1 && field.type === 'select' && h('p', { class: 'muted small popover-note' }, 'No values yet. Add them from a task or in Fields & tags.'),
@@ -211,7 +251,7 @@ function openFilter(anchor, field, choices, ctx) {
 /** Small form to name a new view. */
 function openSaveView(anchor, ctx) {
   const input = h('input', { id: 'view-name', placeholder: 'e.g. ClientX board', autocomplete: 'off', required: true });
-  openPopover(anchor, [
+  openPopover(anchor, 'save-view', [
     h(
       'form',
       {

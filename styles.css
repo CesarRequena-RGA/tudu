@@ -364,27 +364,49 @@ textarea:focus {
 }
 .view-actions {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
+  padding-top: 3px;
 }
 .view-actions:empty {
   display: none;
 }
-.unsaved {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-right: 2px;
+.quiet-link {
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
   font-size: 12px;
   color: var(--text-muted);
 }
-.unsaved::before {
-  content: '';
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--accent);
+.quiet-link:hover {
+  color: var(--accent);
+  background: var(--bg-hover);
+}
+.sep {
+  color: var(--border);
+  font-size: 12px;
+}
+/* Display settings (Group, List/Board): quiet, so they don't compete with filters. */
+.quiet-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--control-h);
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--control-r);
+  background: transparent;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.quiet-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.quiet-value {
+  font-weight: 600;
+  color: var(--text);
 }
 .btn-sm {
   height: 28px;
@@ -476,7 +498,9 @@ textarea:focus {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  padding-bottom: 12px;
+  margin-top: 12px;
+  padding-bottom: 20px;
+  margin-bottom: 8px;
   border-bottom: 1px solid var(--border);
 }
 .search {
@@ -526,7 +550,15 @@ kbd {
 .display-controls {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
+}
+.display-controls .seg {
+  background: transparent;
+  border: 1px solid var(--border);
+}
+.display-controls .seg-btn[aria-pressed='true'] {
+  background: var(--bg-hover);
+  box-shadow: none;
 }
 .chip-btn {
   display: inline-flex;

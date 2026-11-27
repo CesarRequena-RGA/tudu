@@ -21,14 +21,22 @@
       <main class="main">
         <header class="topbar">
           <button type="button" class="icon-btn menu-btn" id="menu-btn" aria-label="Open menu" aria-controls="sidebar" aria-expanded="false"></button>
-          <h1 id="view-title">All tasks</h1>
-          <div class="view-controls" id="view-controls"></div>
+          <div class="title-row">
+            <h1 id="view-title">All tasks</h1>
+            <div id="view-actions" class="view-actions" aria-live="polite"></div>
+          </div>
+          <div class="display-controls">
+            <div id="group-control"></div>
+            <div id="layout-switch"></div>
+          </div>
         </header>
 
-        <div class="filterbar">
+        <div class="toolbar" role="toolbar" aria-label="Search, filter and group">
           <label class="search">
+            <svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4" /></svg>
             <span class="visually-hidden">Search tasks</span>
-            <input id="search" type="search" placeholder="Search  ( / )" autocomplete="off" />
+            <input id="search" type="search" placeholder="Search" autocomplete="off" />
+            <kbd aria-hidden="true">/</kbd>
           </label>
           <div id="filters" class="filters" role="group" aria-label="Filters"></div>
         </div>

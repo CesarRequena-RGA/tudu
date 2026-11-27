@@ -8,7 +8,7 @@ A simple, friendly to-do app that runs in your browser and saves your tasks to *
 - Filters (show only or hide values), search, grouping by any field, each group with its own “+ Add task”
 - New tasks go to the top; drag and drop to reorder
 - **List** and **Board** layouts with fixed-width columns. Dragging a card between columns changes its value
-- **All tasks** plus your own saved views
+- **All tasks** plus your own saved views. When you change filters, grouping or layout, “Unsaved changes” appears next to the title with Save / Reset
 - Completed tasks disappear (with Undo). Turn on **Show completed tasks** in the sidebar to see them
 - Dark mode, keyboard shortcuts, works offline, installable as an app
 

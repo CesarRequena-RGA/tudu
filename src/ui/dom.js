@@ -26,6 +26,15 @@ export function h(tag, attrs, ...children) {
   return el;
 }
 
+/**
+ * Replaces an element's children, skipping false/null/undefined (unlike replaceChildren,
+ * which would print them as text). @param {Element} el @param {...any} children
+ */
+export function fill(el, ...children) {
+  el.replaceChildren();
+  append(el, children);
+}
+
 function append(el, children) {
   for (const child of children) {
     if (child == null || child === false) continue;

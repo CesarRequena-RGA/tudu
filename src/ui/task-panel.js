@@ -1,7 +1,7 @@
 // The task detail drawer: title, description, fields and subtasks.
 
 import { addSubtask, ensureOption, getTask, removeSubtask, removeTask, setDone, setValue, toggleValue, valuesOf } from '../model.js';
-import { h, icon } from './dom.js';
+import { fill, h, icon } from './dom.js';
 
 const NEW_OPTION = '__new__';
 /** True while the panel itself is saving, so it doesn't rebuild under the user's cursor. */
@@ -45,7 +45,7 @@ function build(dialog, ctx) {
     }
   };
 
-  dialog.replaceChildren(
+  fill(dialog,
     h(
       'header',
       { class: 'panel-header' },

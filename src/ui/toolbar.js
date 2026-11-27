@@ -1,65 +1,64 @@
-// View controls (layout, grouping, sorting, completed toggle) and the filter chips.
+// The view header and toolbar:
+//   Row 1  Title · unsaved-changes actions ............. Group by · List | Board   (how to show)
+//   Row 2  Search · filter chips · Clear                                       (what to show)
+// Every control in row 2 is the same "chip" so the bar reads as one system.
 
 import { BUCKETS } from '../dates.js';
+import { sameViewConfig } from '../model.js';
 import { NONE, activeFilterCount, groupableFields } from '../query.js';
-import { h, icon } from './dom.js';
+import { fill, h, icon } from './dom.js';
 
-/** @param {HTMLElement} el */
-export function renderViewControls(el, ctx) {
-  const { ui, store } = ctx;
-  const config = ui.config;
-  const groupable = groupableFields(store.data);
+const popover = () => /** @type {HTMLElement} */ (document.getElementById('popover'));
 
-  const layoutButton = (layout, label) =>
+/** List / Board switch. @param {HTMLElement} el */
+export function renderLayoutSwitch(el, ctx) {
+  const { config } = ctx.ui;
+  const button = (layout, label) =>
     h(
       'button',
       {
         type: 'button',
         class: 'seg-btn',
         'aria-pressed': String(config.layout === layout),
-        title: `${label} layout`,
         onclick: () => {
           // A board needs columns: default to grouping by project.
           const groupBy = layout === 'board' && config.groupBy === 'none' ? 'project' : config.groupBy;
           ctx.setConfig({ layout, groupBy });
         },
       },
-      icon(layout),
+      icon(layout, 16),
       h('span', { class: 'seg-label' }, label),
     );
+  fill(el, h('div', { class: 'seg', role: 'group', 'aria-label': 'Layout' }, button('list', 'List'), button('board', 'Board')));
+}
 
-  const select = (label, value, options, onChange) =>
+/**
+ * Shown next to the title only when the current filters/grouping/layout differ from the
+ * selected view: offers to save (or update) the view, or to reset it.
+ * @param {HTMLElement} el
+ */
+export function renderViewActions(el, ctx) {
+  const view = ctx.activeView();
+  if (sameViewConfig(ctx.ui.config, view.config)) return el.replaceChildren();
+  const custom = view.id !== 'all';
+  fill(el,
+    h('span', { class: 'unsaved' }, 'Unsaved changes'),
+    custom && h('button', { type: 'button', class: 'btn btn-sm primary', onclick: () => ctx.updateCurrentView() }, 'Save'),
     h(
-      'label',
-      { class: 'select-label' },
-      h('span', null, label),
-      h(
-        'select',
-        { onchange: (e) => onChange(e.target.value) },
-        options.map((o) => h('option', { value: o.value, selected: o.value === value }, o.label)),
-      ),
-    );
-
-  el.replaceChildren(
-    h('div', { class: 'seg', role: 'group', 'aria-label': 'Layout' }, layoutButton('list', 'List'), layoutButton('board', 'Board')),
-    select(
-      'Group',
-      config.groupBy,
-      [...(config.layout === 'board' ? [] : [{ value: 'none', label: 'None' }]), ...groupable.map((f) => ({ value: f.id, label: f.name }))],
-      (groupBy) => ctx.setConfig({ groupBy }),
+      'button',
+      { type: 'button', class: `btn btn-sm${custom ? '' : ' primary'}`, onclick: (e) => openSaveView(e.currentTarget, ctx) },
+      custom ? 'Save as new' : 'Save view',
     ),
-    h('button', { type: 'button', class: 'btn', onclick: () => ctx.saveCurrentView() }, 'Save view'),
+    h('button', { type: 'button', class: 'btn btn-sm ghost', onclick: () => ctx.selectView(view.id) }, 'Reset'),
   );
 }
 
-/** @param {HTMLElement} el */
+/** Filter chips plus "Clear". @param {HTMLElement} el */
 export function renderFilters(el, ctx) {
   const { ui, store } = ctx;
-  const filters = ui.config.filters;
-  const popover = /** @type {HTMLElement} */ (document.getElementById('popover'));
 
   const chips = groupableFields(store.data).map((field) => {
-    const selected = filters[field.id] ?? [];
+    const selected = ui.config.filters[field.id] ?? [];
     const choices =
       field.type === 'date'
         ? BUCKETS.map((b) => ({ value: b.key, label: b.label, color: '' }))
@@ -68,41 +67,107 @@ export function renderFilters(el, ctx) {
     const summary =
       selected.length === 1 ? choices.find((c) => c.value === selected[0])?.label : selected.length > 1 ? `${selected.length} selected` : '';
 
-    const button = h(
+    return h(
       'button',
       {
         type: 'button',
-        class: `filter-chip${selected.length ? ' active' : ''}${selected.length && exclude ? ' exclude' : ''}`,
+        class: `chip-btn${selected.length ? ' active' : ''}${selected.length && exclude ? ' exclude' : ''}`,
         'aria-haspopup': 'true',
         'aria-label': `Filter by ${field.name}${summary ? `: ${exclude ? 'not ' : ''}${summary}` : ''}`,
-        onclick: (event) => openChoices(popover, event.currentTarget, field, choices, ctx),
+        onclick: (event) => openFilter(event.currentTarget, field, choices, ctx),
       },
       h('span', null, field.name),
-      summary && exclude && h('span', { class: 'filter-op' }, 'not'),
-      summary && h('span', { class: 'filter-value' }, summary),
+      summary && h('span', { class: 'chip-value' }, exclude ? `≠ ${summary}` : summary),
       icon('chevron', 14),
     );
-    return button;
   });
 
-  const active = activeFilterCount(ui.config);
-  el.replaceChildren(
+  fill(el,
     ...chips,
-    ...(active > 0 ? [h('button', { type: 'button', class: 'link-btn', onclick: () => ctx.setConfig({ filters: {} }) }, 'Clear filters')] : []),
+    ...(activeFilterCount(ui.config) > 0
+      ? [h('button', { type: 'button', class: 'btn btn-sm ghost', onclick: () => ctx.setConfig({ filters: {}, exclude: [] }) }, 'Clear')]
+      : []),
   );
 }
 
-/** Shows a checkbox list for one field next to its chip. */
-function openChoices(popover, anchor, field, choices, ctx) {
+/** "Group: X" chip with a menu. @param {HTMLElement} el */
+export function renderGroupControl(el, ctx) {
+  const { ui, store } = ctx;
+  const fields = groupableFields(store.data);
+  const current = fields.find((f) => f.id === ui.config.groupBy);
+  const options = [...(ui.config.layout === 'board' ? [] : [{ value: 'none', label: 'None' }]), ...fields.map((f) => ({ value: f.id, label: f.name }))];
+
+  fill(el,
+    h(
+      'button',
+      {
+        type: 'button',
+        class: `chip-btn${current ? ' active' : ''}`,
+        'aria-haspopup': 'true',
+        'aria-label': `Group by: ${current?.name ?? 'None'}`,
+        onclick: (event) =>
+          openPopover(event.currentTarget, [
+            h('p', { class: 'popover-title' }, 'Group by'),
+            h(
+              'ul',
+              { class: 'menu', role: 'menu' },
+              options.map((o) =>
+                h(
+                  'li',
+                  { role: 'none' },
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      role: 'menuitemradio',
+                      'aria-checked': String(o.value === ui.config.groupBy),
+                      onclick: () => {
+                        popover().hidePopover();
+                        ctx.setConfig({ groupBy: o.value });
+                      },
+                    },
+                    h('span', { class: 'menu-check' }, o.value === ui.config.groupBy ? icon('check', 14) : null),
+                    o.label,
+                  ),
+                ),
+              ),
+            ),
+          ]),
+      },
+      icon('board', 14),
+      h('span', null, 'Group'),
+      h('span', { class: 'chip-value' }, current?.name ?? 'None'),
+      icon('chevron', 14),
+    ),
+  );
+}
+
+// ---- Popovers ---------------------------------------------------------------
+
+/** Opens the shared popover under an anchor. @param {HTMLElement} anchor @param {Array<Node | null | false>} children */
+function openPopover(anchor, children, align = 'left') {
+  const el = popover();
+  fill(el, ...children.filter(Boolean));
+  if (el.matches(':popover-open')) el.hidePopover();
+  el.showPopover();
+  const rect = anchor.getBoundingClientRect();
+  const width = el.offsetWidth;
+  const left = align === 'right' ? rect.right - width : rect.left;
+  el.style.top = `${rect.bottom + 6}px`;
+  el.style.left = `${Math.max(8, Math.min(left, window.innerWidth - width - 8))}px`;
+  /** @type {HTMLElement | null} */ (el.querySelector('input, button[aria-checked="true"], button'))?.focus();
+}
+
+/** Checkbox list for one field, with Show only / Hide. */
+function openFilter(anchor, field, choices, ctx) {
+  const selected = () => ctx.ui.config.filters[field.id] ?? [];
+  const isExclude = () => ctx.ui.config.exclude?.includes(field.id) ?? false;
   const toggle = (value, on) => {
-    const current = new Set(ctx.ui.config.filters[field.id] ?? []);
+    const current = new Set(selected());
     if (on) current.add(value);
     else current.delete(value);
     ctx.setConfig({ filters: { ...ctx.ui.config.filters, [field.id]: [...current] } });
   };
-
-  const selected = () => ctx.ui.config.filters[field.id] ?? [];
-  const isExclude = () => ctx.ui.config.exclude?.includes(field.id) ?? false;
   const modeButton = (exclude, label) =>
     h(
       'button',
@@ -113,18 +178,16 @@ function openChoices(popover, anchor, field, choices, ctx) {
         onclick: (event) => {
           const others = (ctx.ui.config.exclude ?? []).filter((id) => id !== field.id);
           ctx.setConfig({ exclude: exclude ? [...others, field.id] : others });
-          const group = event.currentTarget.parentElement;
-          group.querySelectorAll('.seg-btn').forEach((b) => b.setAttribute('aria-pressed', String(b === event.currentTarget)));
+          event.currentTarget.parentElement.querySelectorAll('.seg-btn').forEach((b) => b.setAttribute('aria-pressed', String(b === event.currentTarget)));
         },
       },
       label,
     );
-  popover.replaceChildren(
+
+  openPopover(anchor, [
     h('p', { class: 'popover-title' }, field.name),
     h('div', { class: 'seg filter-mode', role: 'group', 'aria-label': 'Filter mode' }, modeButton(false, 'Show only'), modeButton(true, 'Hide')),
-    choices.length === 1 && field.type === 'select'
-      ? h('p', { class: 'muted small' }, 'No values yet. Add them from a task or in Fields & tags.')
-      : null,
+    choices.length === 1 && field.type === 'select' && h('p', { class: 'muted small popover-note' }, 'No values yet. Add them from a task or in Fields & tags.'),
     h(
       'ul',
       { class: 'check-list' },
@@ -142,13 +205,27 @@ function openChoices(popover, anchor, field, choices, ctx) {
         ),
       ),
     ),
-  );
+  ]);
+}
 
-  if (popover.matches(':popover-open')) popover.hidePopover();
-  popover.showPopover();
-  const rect = anchor.getBoundingClientRect();
-  const width = popover.offsetWidth;
-  popover.style.top = `${rect.bottom + 6}px`;
-  popover.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - width - 8))}px`;
-  popover.querySelector('input')?.focus();
+/** Small form to name a new view. */
+function openSaveView(anchor, ctx) {
+  const input = h('input', { id: 'view-name', placeholder: 'e.g. ClientX board', autocomplete: 'off', required: true });
+  openPopover(anchor, [
+    h(
+      'form',
+      {
+        class: 'save-view-form',
+        onsubmit: (event) => {
+          event.preventDefault();
+          if (!input.value.trim()) return;
+          popover().hidePopover();
+          ctx.saveAsView(input.value);
+        },
+      },
+      h('label', { for: 'view-name', class: 'popover-title' }, 'Name this view'),
+      input,
+      h('button', { type: 'submit', class: 'btn btn-sm primary' }, 'Save view'),
+    ),
+  ]);
 }

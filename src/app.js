@@ -1,16 +1,16 @@
 // Entry point: wires the store, the view state and the UI together.
 
 import { todayISO } from './dates.js';
-import { addView, defaultViewConfig, normalizeViewConfig } from './model.js';
+import { addView, defaultViewConfig, normalizeViewConfig, updateView } from './model.js';
 import { BUILTIN_VIEWS } from './query.js';
 import { createStore } from './store.js';
-import { icon } from './ui/dom.js';
+import { fill, icon } from './ui/dom.js';
 import { openFieldsDialog } from './ui/fields-dialog.js';
 import { setupQuickAdd } from './ui/quick-add.js';
 import { renderBanner, renderSidebar } from './ui/sidebar.js';
 import { openTaskPanel, refreshTaskPanel } from './ui/task-panel.js';
 import { renderTasks } from './ui/task-list.js';
-import { renderFilters, renderViewControls } from './ui/toolbar.js';
+import { renderFilters, renderGroupControl, renderLayoutSwitch, renderViewActions } from './ui/toolbar.js';
 
 const UI_KEY = 'simple-todo:ui';
 const $ = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
@@ -62,13 +62,25 @@ const ctx = {
     render();
   },
 
-  saveCurrentView() {
-    const name = prompt('Name this view', '');
-    if (!name?.trim()) return;
+  /** The selected view (built-in or saved). */
+  activeView() {
+    return [...BUILTIN_VIEWS, ...store.data.views].find((v) => v.id === ui.viewId) ?? BUILTIN_VIEWS[0];
+  },
+
+  /** Saves the current filters/grouping/layout as a new view and switches to it. @param {string} name */
+  saveAsView(name) {
     let id = '';
     store.update((data) => (id = addView(data, name, { ...ui.config, search: '', showCompleted: false }).id));
     ctx.selectView(id);
     toast(`Saved view “${name.trim()}”`);
+  },
+
+  /** Overwrites the selected saved view with the current settings. */
+  updateCurrentView() {
+    const view = ctx.activeView();
+    if (view.id === 'all') return;
+    store.update((data) => updateView(data, view.id, ui.config));
+    toast(`Updated “${view.name}”`);
   },
 
   /** @param {string} taskId */
@@ -84,16 +96,16 @@ const ctx = {
   render,
 };
 
-function currentViewName() {
-  return [...BUILTIN_VIEWS, ...store.data.views].find((v) => v.id === ui.viewId)?.name ?? 'All tasks';
-}
 
 function render() {
-  document.title = `${currentViewName()} · Simple Todo`;
-  $('view-title').textContent = currentViewName();
+  const name = ctx.activeView().name;
+  document.title = `${name} · Simple Todo`;
+  $('view-title').textContent = name;
   renderSidebar($('sidebar'), ctx);
-  renderViewControls($('view-controls'), ctx);
+  renderViewActions($('view-actions'), ctx);
+  renderLayoutSwitch($('layout-switch'), ctx);
   renderFilters($('filters'), ctx);
+  renderGroupControl($('group-control'), ctx);
   renderBanner($('banner'), ctx);
   renderTasks($('tasks'), ctx);
 }
@@ -106,7 +118,7 @@ let toastTimer = 0;
 function toast(message, action) {
   const el = $('toast');
   const hide = () => el.classList.remove('show');
-  el.replaceChildren(message);
+  fill(el, message);
   if (action) {
     const button = document.createElement('button');
     button.type = 'button';

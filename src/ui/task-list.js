@@ -3,7 +3,7 @@
 import { bucketOf, formatDate } from '../dates.js';
 import { getField, getTask, moveTask, removeTask, replaceValue, setDone, valuesOf } from '../model.js';
 import { activeFilterCount, buildGroups, valueForGroup } from '../query.js';
-import { h, icon } from './dom.js';
+import { fill, h, icon } from './dom.js';
 import { createTask } from './quick-add.js';
 
 /** Groups the user collapsed, and tasks whose subtasks are hidden (kept for the session). */
@@ -23,7 +23,7 @@ export function renderTasks(el, ctx) {
 
   if (!board && total === 0) {
     const filtered = activeFilterCount(config) > 0 || config.search;
-    el.replaceChildren(
+    fill(el,
       h(
         'div',
         { class: 'empty' },
@@ -35,7 +35,7 @@ export function renderTasks(el, ctx) {
   }
 
   const showHeaders = config.groupBy !== 'none';
-  el.replaceChildren(...groups.map((group) => (board ? renderColumn(group, ctx) : renderGroup(group, ctx, showHeaders))));
+  fill(el, ...groups.map((group) => (board ? renderColumn(group, ctx) : renderGroup(group, ctx, showHeaders))));
 }
 
 // ---- Groups and columns ----------------------------------------------------

@@ -4,7 +4,7 @@ import { applySuggestion, suggestionsFor, tokenAtCaret } from '../autocomplete.j
 import { addTask, ensureOption, getField } from '../model.js';
 import { NONE } from '../query.js';
 import { parseQuickAdd } from '../quickadd.js';
-import { h } from './dom.js';
+import { fill, h } from './dom.js';
 
 /**
  * @param {HTMLFormElement} form
@@ -42,7 +42,7 @@ export function setupQuickAdd(form, input, ctx) {
   }
 
   function renderList() {
-    list.replaceChildren(
+    fill(list,
       ...items.map((item, i) =>
         h(
           'li',

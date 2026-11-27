@@ -3,7 +3,7 @@
 import { removeView } from '../model.js';
 import { BUILTIN_VIEWS, countTasks } from '../query.js';
 import { exportFile, folderSupported, importFile } from '../storage.js';
-import { h, icon } from './dom.js';
+import { fill, h, icon } from './dom.js';
 
 /** @param {HTMLElement} el */
 export function renderSidebar(el, ctx) {
@@ -39,7 +39,7 @@ export function renderSidebar(el, ctx) {
         ),
     );
 
-  el.replaceChildren(
+  fill(el,
     h('div', { class: 'brand' }, h('img', { src: 'icons/icon.svg', alt: '', width: 24, height: 24 }), 'Simple Todo'),
     h('nav', { 'aria-label': 'Views' }, h('ul', { class: 'nav' }, BUILTIN_VIEWS.map((v) => viewLink(v, v.icon, false)))),
     h(
@@ -113,7 +113,7 @@ function storageBlock(ctx) {
 export function renderBanner(el, ctx) {
   const { store } = ctx;
   if (store.status === 'needs-permission') {
-    return el.replaceChildren(
+    return fill(el,
       h(
         'div',
         { class: 'banner' },
@@ -123,7 +123,7 @@ export function renderBanner(el, ctx) {
     );
   }
   if (store.status === 'error') {
-    return el.replaceChildren(
+    return fill(el,
       h(
         'div',
         { class: 'banner banner-error', role: 'alert' },
@@ -133,7 +133,7 @@ export function renderBanner(el, ctx) {
     );
   }
   if (store.status === 'local' && folderSupported) {
-    return el.replaceChildren(
+    return fill(el,
       h(
         'div',
         { class: 'banner' },
@@ -143,7 +143,7 @@ export function renderBanner(el, ctx) {
     );
   }
   if (store.status === 'local' && !folderSupported && !sessionStorage.getItem('simple-todo:browser-note')) {
-    return el.replaceChildren(
+    return fill(el,
       h(
         'div',
         { class: 'banner' },

@@ -366,6 +366,28 @@ export function addView(data, name, config) {
   return view;
 }
 
+/** Overwrites a saved view's settings. @param {Data} data @param {string} id @param {ViewConfig} config */
+export function updateView(data, id, config) {
+  const view = data.views.find((v) => v.id === id);
+  if (view) view.config = structuredClone({ ...config, search: '', showCompleted: false });
+}
+
+/**
+ * True if two view configurations show the same thing. Ignores search and "show completed"
+ * (they're not part of a view), empty filters, and the exclude mode of fields with no filter.
+ * @param {ViewConfig} a @param {ViewConfig} b
+ */
+export function sameViewConfig(a, b) {
+  const key = (c) => {
+    const filters = Object.entries(c.filters ?? {})
+      .filter(([, values]) => values?.length)
+      .map(([fieldId, values]) => [fieldId, [...values].sort(), Boolean(c.exclude?.includes(fieldId))])
+      .sort(([x], [y]) => (x < y ? -1 : 1));
+    return JSON.stringify([c.layout, c.groupBy, filters]);
+  };
+  return key(a) === key(b);
+}
+
 /** @param {Data} data @param {string} id */
 export function removeView(data, id) {
   data.views = data.views.filter((v) => v.id !== id);

@@ -1,7 +1,7 @@
 // "Fields & tags": add custom fields, rename them, and manage pick-list values and colors.
 
 import { addField, canBeMultiple, ensureOption, removeField, removeOption, setFieldMultiple } from '../model.js';
-import { h, icon } from './dom.js';
+import { fill, h, icon } from './dom.js';
 
 const TYPE_LABELS = { select: 'Pick-list (tags)', date: 'Date', text: 'Text' };
 /** Choices when creating a field; "multi" is a pick-list that allows several values. */
@@ -38,7 +38,7 @@ function build(dialog, ctx) {
     Object.entries(NEW_FIELD_TYPES).map(([value, label]) => h('option', { value }, label)),
   );
 
-  dialog.replaceChildren(
+  fill(dialog,
     h(
       'header',
       { class: 'panel-header' },

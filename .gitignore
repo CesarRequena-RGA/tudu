@@ -1,0 +1,9 @@
+node_modules/
+.DS_Store
+# Never commit task data or secrets
+todos*.json
+.env*
+!.env.example
+*.pem
+credentials*.json
+.claude/settings.local.json

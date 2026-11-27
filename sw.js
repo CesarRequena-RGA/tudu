@@ -1,0 +1,38 @@
+// Offline support: serve the app from cache when there's no network.
+// Network first, so a new deploy is picked up on the next load when online.
+// Your tasks are never cached here; they live in your folder / browser storage.
+
+const CACHE = 'simple-todo-v1';
+const SHELL = [
+  './', 'index.html', 'styles.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
+  'src/app.js', 'src/dates.js', 'src/model.js', 'src/query.js', 'src/quickadd.js', 'src/storage.js', 'src/store.js',
+  'src/ui/dom.js', 'src/ui/fields-dialog.js', 'src/ui/sidebar.js', 'src/ui/task-list.js', 'src/ui/task-panel.js', 'src/ui/toolbar.js',
+];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()),
+  );
+});
+
+self.addEventListener('fetch', (event) => {
+  const { request } = event;
+  if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return;
+  event.respondWith(
+    fetch(request)
+      .then((response) => {
+        if (response.ok) {
+          const copy = response.clone();
+          caches.open(CACHE).then((cache) => cache.put(request, copy));
+        }
+        return response;
+      })
+      .catch(() => caches.match(request, { ignoreSearch: true }).then((hit) => hit ?? caches.match('index.html'))),
+  );
+});

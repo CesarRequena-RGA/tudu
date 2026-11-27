@@ -1,0 +1,268 @@
+// Data model and the operations that change it.
+// Every function mutates the `data` object passed in; the store handles notification and saving.
+
+import { isISODate } from './dates.js';
+
+export const SCHEMA_VERSION = 1;
+
+/** Accessible tag colors that read well in light and dark mode. */
+export const PALETTE = ['#4073ff', '#299438', '#884dff', '#14aaf5', '#eb96eb', '#e0b000', '#158fad', '#ff9933', '#db4035', '#808080'];
+
+/**
+ * @typedef {{ id: string, label: string, color: string }} Option
+ * @typedef {{ id: string, name: string, type: 'select' | 'date' | 'text', builtin?: boolean, options: Option[] }} Field
+ * @typedef {{ id: string, title: string, description: string, done: boolean }} Subtask
+ * @typedef {{ id: string, title: string, description: string, done: boolean, completedAt: string | null,
+ *   createdAt: string, order: number, values: Record<string, string>, subtasks: Subtask[] }} Task
+ * @typedef {{ layout: 'list' | 'board', groupBy: string, sortBy: string, showCompleted: boolean,
+ *   filters: Record<string, string[]>, search: string }} ViewConfig
+ * @typedef {{ id: string, name: string, config: ViewConfig }} SavedView
+ * @typedef {{ version: number, updatedAt: string, fields: Field[], tasks: Task[], views: SavedView[] }} Data
+ */
+
+export const FIELD_TYPES = /** @type {const} */ (['select', 'date', 'text']);
+
+export function uid() {
+  return globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+/** @returns {Data} */
+export function createDefaultData() {
+  return {
+    version: SCHEMA_VERSION,
+    updatedAt: new Date(0).toISOString(),
+    fields: [
+      { id: 'project', name: 'Project', type: 'select', builtin: true, options: [] },
+      { id: 'deadline', name: 'Deadline', type: 'date', builtin: true, options: [] },
+      { id: 'owner', name: 'Owner', type: 'select', builtin: true, options: [] },
+      {
+        id: 'importance',
+        name: 'Importance',
+        type: 'select',
+        builtin: true,
+        options: [
+          { id: 'high', label: 'High', color: '#db4035' },
+          { id: 'medium', label: 'Medium', color: '#ff9933' },
+          { id: 'low', label: 'Low', color: '#4073ff' },
+        ],
+      },
+    ],
+    tasks: [],
+    views: [],
+  };
+}
+
+/** @returns {ViewConfig} */
+export function defaultViewConfig() {
+  return { layout: 'list', groupBy: 'none', sortBy: 'manual', showCompleted: false, filters: {}, search: '' };
+}
+
+const str = (v, fallback = '') => (typeof v === 'string' ? v : fallback);
+
+/**
+ * Validates data loaded from disk and fills in anything missing, so a hand-edited or
+ * older file never crashes the app.
+ * @param {unknown} raw
+ * @returns {Data}
+ */
+export function normalizeData(raw) {
+  const base = createDefaultData();
+  if (!raw || typeof raw !== 'object') return base;
+  const input = /** @type {any} */ (raw);
+
+  const fields = Array.isArray(input.fields)
+    ? input.fields
+        .filter((f) => f && typeof f.id === 'string' && FIELD_TYPES.includes(f.type))
+        .map((f) => ({
+          id: f.id,
+          name: str(f.name, 'Field'),
+          type: f.type,
+          ...(f.builtin ? { builtin: true } : {}),
+          options: Array.isArray(f.options)
+            ? f.options
+                .filter((o) => o && typeof o.id === 'string')
+                .map((o, i) => ({ id: o.id, label: str(o.label, 'Option'), color: str(o.color, PALETTE[i % PALETTE.length]) }))
+            : [],
+        }))
+    : [];
+  // Built-in fields always exist, even if a file lost them.
+  for (const builtin of base.fields) {
+    if (!fields.some((f) => f.id === builtin.id)) fields.push(builtin);
+  }
+
+  const tasks = Array.isArray(input.tasks)
+    ? input.tasks
+        .filter((t) => t && typeof t.id === 'string')
+        .map((t, i) => ({
+          id: t.id,
+          title: str(t.title),
+          description: str(t.description),
+          done: Boolean(t.done),
+          completedAt: t.done ? str(t.completedAt, null) : null,
+          createdAt: str(t.createdAt, new Date(0).toISOString()),
+          order: Number.isFinite(t.order) ? t.order : i,
+          values: t.values && typeof t.values === 'object' ? Object.fromEntries(Object.entries(t.values).filter(([, v]) => typeof v === 'string' && v !== '')) : {},
+          subtasks: Array.isArray(t.subtasks)
+            ? t.subtasks
+                .filter((s) => s && typeof s.id === 'string')
+                .map((s) => ({ id: s.id, title: str(s.title), description: str(s.description), done: Boolean(s.done) }))
+            : [],
+        }))
+    : [];
+
+  const views = Array.isArray(input.views)
+    ? input.views
+        .filter((v) => v && typeof v.id === 'string')
+        .map((v) => ({ id: v.id, name: str(v.name, 'View'), config: { ...defaultViewConfig(), ...(v.config ?? {}) } }))
+    : [];
+
+  return { version: SCHEMA_VERSION, updatedAt: str(input.updatedAt, base.updatedAt), fields, tasks, views };
+}
+
+// ---- Fields -------------------------------------------------------------
+
+/** @param {Data} data @param {string} id */
+export function getField(data, id) {
+  return data.fields.find((f) => f.id === id);
+}
+
+/** @param {Data} data @param {string} name @param {Field['type']} type */
+export function addField(data, name, type) {
+  const field = { id: uid(), name: name.trim() || 'New field', type, options: [] };
+  data.fields.push(field);
+  return field;
+}
+
+/** @param {Data} data @param {string} fieldId */
+export function removeField(data, fieldId) {
+  const field = getField(data, fieldId);
+  if (!field || field.builtin) return false;
+  data.fields = data.fields.filter((f) => f.id !== fieldId);
+  for (const task of data.tasks) delete task.values[fieldId];
+  return true;
+}
+
+/**
+ * Adds an option to a pick-list field, or returns the existing one with the same label.
+ * @param {Data} data @param {string} fieldId @param {string} label
+ */
+export function ensureOption(data, fieldId, label) {
+  const field = getField(data, fieldId);
+  const clean = label.trim();
+  if (!field || field.type !== 'select' || !clean) return null;
+  const existing = field.options.find((o) => o.label.toLowerCase() === clean.toLowerCase());
+  if (existing) return existing;
+  const option = { id: uid(), label: clean, color: PALETTE[field.options.length % PALETTE.length] };
+  field.options.push(option);
+  return option;
+}
+
+/** @param {Data} data @param {string} fieldId @param {string} optionId */
+export function removeOption(data, fieldId, optionId) {
+  const field = getField(data, fieldId);
+  if (!field) return;
+  field.options = field.options.filter((o) => o.id !== optionId);
+  for (const task of data.tasks) {
+    if (task.values[fieldId] === optionId) delete task.values[fieldId];
+  }
+}
+
+// ---- Tasks --------------------------------------------------------------
+
+/** @param {Data} data @param {string} id */
+export function getTask(data, id) {
+  return data.tasks.find((t) => t.id === id);
+}
+
+/**
+ * @param {Data} data
+ * @param {{ title: string, description?: string, values?: Record<string, string> }} input
+ */
+export function addTask(data, { title, description = '', values = {} }) {
+  const maxOrder = data.tasks.reduce((max, t) => Math.max(max, t.order), -1);
+  /** @type {Task} */
+  const task = {
+    id: uid(),
+    title: title.trim(),
+    description,
+    done: false,
+    completedAt: null,
+    createdAt: new Date().toISOString(),
+    order: maxOrder + 1,
+    values: {},
+    subtasks: [],
+  };
+  for (const [fieldId, value] of Object.entries(values)) setValue(data, task, fieldId, value);
+  data.tasks.push(task);
+  return task;
+}
+
+/** @param {Data} data @param {string} id */
+export function removeTask(data, id) {
+  data.tasks = data.tasks.filter((t) => t.id !== id);
+}
+
+/** @param {Task} task @param {boolean} done */
+export function setDone(task, done) {
+  task.done = done;
+  task.completedAt = done ? new Date().toISOString() : null;
+}
+
+/**
+ * Sets (or clears, with an empty value) a field value on a task, validating it against the field type.
+ * @param {Data} data @param {Task} task @param {string} fieldId @param {string | null | undefined} value
+ */
+export function setValue(data, task, fieldId, value) {
+  const field = getField(data, fieldId);
+  if (!field) return;
+  if (value == null || value === '') {
+    delete task.values[fieldId];
+    return;
+  }
+  if (field.type === 'select' && !field.options.some((o) => o.id === value)) return;
+  if (field.type === 'date' && !isISODate(value)) return;
+  task.values[fieldId] = value;
+}
+
+/**
+ * Moves a task to just before another task (or to the end) in manual order,
+ * then renumbers so orders stay small and unique.
+ * @param {Data} data @param {string} taskId @param {string | null} beforeId
+ */
+export function moveTask(data, taskId, beforeId) {
+  const ordered = [...data.tasks].sort((a, b) => a.order - b.order);
+  const moving = ordered.find((t) => t.id === taskId);
+  if (!moving || taskId === beforeId) return;
+  const rest = ordered.filter((t) => t.id !== taskId);
+  const index = beforeId ? rest.findIndex((t) => t.id === beforeId) : -1;
+  rest.splice(index < 0 ? rest.length : index, 0, moving);
+  rest.forEach((t, i) => (t.order = i));
+}
+
+// ---- Subtasks -----------------------------------------------------------
+
+/** @param {Task} task @param {string} title */
+export function addSubtask(task, title) {
+  const subtask = { id: uid(), title: title.trim(), description: '', done: false };
+  task.subtasks.push(subtask);
+  return subtask;
+}
+
+/** @param {Task} task @param {string} subtaskId */
+export function removeSubtask(task, subtaskId) {
+  task.subtasks = task.subtasks.filter((s) => s.id !== subtaskId);
+}
+
+// ---- Saved views --------------------------------------------------------
+
+/** @param {Data} data @param {string} name @param {ViewConfig} config */
+export function addView(data, name, config) {
+  const view = { id: uid(), name: name.trim() || 'My view', config: structuredClone(config) };
+  data.views.push(view);
+  return view;
+}
+
+/** @param {Data} data @param {string} id */
+export function removeView(data, id) {
+  data.views = data.views.filter((v) => v.id !== id);
+}

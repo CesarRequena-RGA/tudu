@@ -1,0 +1,321 @@
+// Renders tasks as a list or a board, with drag and drop.
+
+import { bucketOf, formatDate } from '../dates.js';
+import { addTask, getField, getTask, moveTask, removeTask, setDone, setValue } from '../model.js';
+import { activeFilterCount, buildGroups, valueForGroup } from '../query.js';
+import { chip, h, icon } from './dom.js';
+
+/** Groups the user collapsed, and tasks whose subtasks are hidden (kept for the session). */
+const collapsedGroups = new Set();
+const collapsedSubtasks = new Set();
+
+/** @param {HTMLElement} el */
+export function renderTasks(el, ctx) {
+  const { store, ui } = ctx;
+  const config = ui.config;
+  const today = ctx.today();
+  const board = config.layout === 'board';
+  const groups = buildGroups(store.data, config, today, { keepEmpty: board });
+  const total = groups.reduce((n, g) => n + g.tasks.length, 0);
+
+  el.className = board ? 'board' : 'list';
+
+  if (!board && total === 0) {
+    const filtered = activeFilterCount(config) > 0 || config.search;
+    el.replaceChildren(
+      h(
+        'div',
+        { class: 'empty' },
+        h('p', { class: 'empty-title' }, filtered ? 'No tasks match' : 'All clear'),
+        h('p', { class: 'muted' }, filtered ? 'Try removing a filter or changing the search.' : 'Add a task above. Press q anytime to jump there.'),
+      ),
+    );
+    return;
+  }
+
+  const showHeaders = config.groupBy !== 'none';
+  el.replaceChildren(...groups.map((group) => (board ? renderColumn(group, ctx) : renderGroup(group, ctx, showHeaders))));
+}
+
+// ---- Groups and columns ----------------------------------------------------
+
+function renderGroup(group, ctx, showHeader) {
+  const key = `${ctx.ui.config.groupBy}:${group.key}`;
+  const collapsed = showHeader && collapsedGroups.has(key);
+  const list = h('ul', { class: 'task-list' }, collapsed ? [] : group.tasks.map((t) => renderTask(t, ctx, group.key)));
+  const section = h(
+    'section',
+    { class: 'group', dataset: { group: group.key } },
+    showHeader &&
+      h(
+        'h2',
+        { class: 'group-header' },
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'group-toggle',
+            'aria-expanded': String(!collapsed),
+            onclick: () => {
+              collapsedGroups[collapsed ? 'delete' : 'add'](key);
+              ctx.render();
+            },
+          },
+          h('span', { class: `caret${collapsed ? ' closed' : ''}` }, icon('chevron', 14)),
+          group.color && h('span', { class: 'dot', style: { background: group.color } }),
+          group.label,
+          h('span', { class: 'count' }, group.tasks.length),
+        ),
+      ),
+    list,
+  );
+  makeDropZone(section, group.key, ctx);
+  return section;
+}
+
+function renderColumn(group, ctx) {
+  const form = h(
+    'form',
+    {
+      class: 'column-add',
+      onsubmit: (event) => {
+        event.preventDefault();
+        const input = event.currentTarget.elements.title;
+        const title = input.value.trim();
+        if (!title) return;
+        const target = valueForGroup(ctx.store.data, ctx.ui.config.groupBy, group.key, ctx.today());
+        ctx.store.update((data) => addTask(data, { title, values: target?.value ? { [target.fieldId]: target.value } : {} }));
+        document.querySelector(`.column[data-group="${CSS.escape(group.key)}"] .column-add input`)?.focus();
+      },
+    },
+    h('label', { class: 'visually-hidden', for: `add-${group.key}` }, `Add task to ${group.label}`),
+    h('input', { id: `add-${group.key}`, name: 'title', placeholder: '+ Add task', autocomplete: 'off' }),
+  );
+  const canAdd = valueForGroup(ctx.store.data, ctx.ui.config.groupBy, group.key, ctx.today()) !== undefined;
+  const column = h(
+    'section',
+    { class: 'column', dataset: { group: group.key }, 'aria-label': group.label },
+    h(
+      'h2',
+      { class: 'column-header' },
+      group.color && h('span', { class: 'dot', style: { background: group.color } }),
+      group.label,
+      h('span', { class: 'count' }, group.tasks.length),
+    ),
+    h('ul', { class: 'task-list' }, group.tasks.map((t) => renderTask(t, ctx, group.key))),
+    canAdd && form,
+  );
+  makeDropZone(column, group.key, ctx);
+  return column;
+}
+
+// ---- A task ----------------------------------------------------------------
+
+function renderTask(task, ctx, groupKey) {
+  const { store, ui } = ctx;
+  const data = store.data;
+  const today = ctx.today();
+  const importance = getField(data, 'importance')?.options.find((o) => o.id === task.values.importance);
+  const board = ui.config.layout === 'board';
+  const draggable = ui.config.sortBy === 'manual' || ui.config.groupBy !== 'none';
+
+  const subDone = task.subtasks.filter((s) => s.done).length;
+  const showSubs = !board && task.subtasks.length > 0 && !collapsedSubtasks.has(task.id);
+  const visibleSubs = task.subtasks.filter((s) => ui.config.showCompleted || !s.done);
+
+  const li = h(
+    'li',
+    {
+      class: `task${task.done ? ' done' : ''}${board ? ' card' : ''}`,
+      dataset: { id: task.id },
+      draggable: draggable ? 'true' : null,
+    },
+    h(
+      'div',
+      { class: 'task-row' },
+      checkbox(task.done, task.title, importance?.color, () => completeTask(task, li, ctx)),
+      h(
+        'div',
+        { class: 'task-main' },
+        h('button', { type: 'button', class: 'task-title', onclick: () => ctx.openTask(task.id) }, task.title || 'Untitled'),
+        task.description && h('p', { class: 'task-desc' }, task.description.split('\n')[0]),
+        renderMeta(task, ctx, today, subDone),
+      ),
+      h(
+        'button',
+        { type: 'button', class: 'icon-btn task-delete', 'aria-label': `Delete “${task.title}”`, onclick: () => deleteTask(task, ctx) },
+        icon('trash', 16),
+      ),
+    ),
+    showSubs &&
+      visibleSubs.length > 0 &&
+      h(
+        'ul',
+        { class: 'subtasks' },
+        visibleSubs.map((sub) =>
+          h(
+            'li',
+            { class: `subtask${sub.done ? ' done' : ''}` },
+            checkbox(sub.done, sub.title, null, () => store.update(() => (sub.done = !sub.done)), true),
+            h('button', { type: 'button', class: 'task-title', onclick: () => ctx.openTask(task.id) }, sub.title || 'Untitled'),
+          ),
+        ),
+      ),
+  );
+  if (draggable) makeDraggable(li, task, groupKey, ctx);
+  return li;
+}
+
+function renderMeta(task, ctx, today, subDone) {
+  const data = ctx.store.data;
+  const groupBy = ctx.ui.config.groupBy;
+  const parts = [];
+
+  if (task.subtasks.length) {
+    parts.push(
+      h(
+        'button',
+        {
+          type: 'button',
+          class: 'meta-item meta-btn',
+          'aria-label': `${subDone} of ${task.subtasks.length} subtasks done. Toggle subtasks`,
+          onclick: () => {
+            collapsedSubtasks[collapsedSubtasks.has(task.id) ? 'delete' : 'add'](task.id);
+            ctx.render();
+          },
+        },
+        icon('subtasks', 14),
+        `${subDone}/${task.subtasks.length}`,
+      ),
+    );
+  }
+  for (const field of data.fields) {
+    const value = task.values[field.id];
+    if (!value || field.id === 'importance' || (field.id === groupBy && field.type === 'select')) continue;
+    if (field.type === 'date') {
+      const bucket = bucketOf(value, today);
+      parts.push(
+        h('span', { class: `meta-item date date-${bucket}`, title: field.name }, icon('calendar', 14), formatDate(value, today)),
+      );
+    } else if (field.type === 'select') {
+      const option = field.options.find((o) => o.id === value);
+      if (option) parts.push(chip(option));
+    } else {
+      parts.push(h('span', { class: 'meta-item', title: field.name }, `${field.name}: ${value}`));
+    }
+  }
+  return parts.length ? h('div', { class: 'task-meta' }, parts) : null;
+}
+
+function checkbox(checked, label, color, onToggle, small = false) {
+  return h(
+    'button',
+    {
+      type: 'button',
+      role: 'checkbox',
+      'aria-checked': String(checked),
+      'aria-label': `${checked ? 'Mark not done' : 'Mark done'}: ${label}`,
+      class: `check${small ? ' small' : ''}`,
+      style: color ? { '--accent': color } : null,
+      onclick: onToggle,
+    },
+    icon('check', small ? 10 : 12),
+  );
+}
+
+// ---- Actions ---------------------------------------------------------------
+
+function completeTask(task, li, ctx) {
+  const done = !task.done;
+  const apply = () => ctx.store.update(() => setDone(task, done));
+  if (!done || ctx.ui.config.showCompleted) return apply();
+  // Let the check animate before the task disappears, then offer undo.
+  li.classList.add('completing');
+  setTimeout(() => {
+    apply();
+    ctx.toast('Task completed', { label: 'Undo', onClick: () => ctx.store.update(() => setDone(task, false)) });
+  }, 280);
+}
+
+function deleteTask(task, ctx) {
+  const copy = structuredClone(task);
+  ctx.store.update((data) => removeTask(data, task.id));
+  ctx.toast('Task deleted', { label: 'Undo', onClick: () => ctx.store.update((data) => data.tasks.push(copy)) });
+}
+
+// ---- Drag and drop -----------------------------------------------------------
+
+const DRAG_TYPE = 'application/x-simple-todo-task';
+
+function makeDraggable(li, task, groupKey, ctx) {
+  li.addEventListener('dragstart', (event) => {
+    if (event.target !== li) return;
+    event.dataTransfer.setData(DRAG_TYPE, task.id);
+    event.dataTransfer.effectAllowed = 'move';
+    requestAnimationFrame(() => li.classList.add('dragging'));
+  });
+  li.addEventListener('dragend', () => {
+    li.classList.remove('dragging');
+    clearDropMarkers();
+  });
+  if (ctx.ui.config.sortBy !== 'manual') return;
+  // Dropping onto a task places the dragged one just before it.
+  li.addEventListener('dragover', (event) => {
+    if (!event.dataTransfer.types.includes(DRAG_TYPE)) return;
+    event.preventDefault();
+    clearDropMarkers();
+    li.classList.add('drop-before');
+  });
+  li.addEventListener('drop', (event) => {
+    const id = event.dataTransfer.getData(DRAG_TYPE);
+    if (!id) return;
+    event.preventDefault();
+    event.stopPropagation();
+    clearDropMarkers();
+    dropTask(id, groupKey, task.id, ctx);
+  });
+}
+
+function makeDropZone(container, groupKey, ctx) {
+  container.addEventListener('dragover', (event) => {
+    if (!event.dataTransfer.types.includes(DRAG_TYPE)) return;
+    event.preventDefault();
+    if (event.target === container || !event.target.closest('.task')) {
+      clearDropMarkers();
+      container.classList.add('drop-target');
+    }
+  });
+  container.addEventListener('dragleave', (event) => {
+    if (!container.contains(/** @type {Node} */ (event.relatedTarget))) container.classList.remove('drop-target');
+  });
+  container.addEventListener('drop', (event) => {
+    const id = event.dataTransfer.getData(DRAG_TYPE);
+    if (!id) return;
+    event.preventDefault();
+    clearDropMarkers();
+    dropTask(id, groupKey, null, ctx);
+  });
+}
+
+function dropTask(taskId, groupKey, beforeId, ctx) {
+  const { ui } = ctx;
+  const today = ctx.today();
+  ctx.store.update((data) => {
+    const task = getTask(data, taskId);
+    if (!task) return;
+    const target = valueForGroup(data, ui.config.groupBy, groupKey, today);
+    if (target) setValue(data, task, target.fieldId, target.value);
+    if (ui.config.sortBy === 'manual') {
+      // Dropped on empty space: put it after the last task of that group.
+      const group = buildGroups(data, ui.config, today, { keepEmpty: true }).find((g) => g.key === groupKey);
+      const last = group?.tasks.filter((t) => t.id !== taskId).at(-1);
+      const ordered = [...data.tasks].sort((a, b) => a.order - b.order);
+      const after = last ? ordered[ordered.indexOf(last) + 1] : null;
+      moveTask(data, taskId, beforeId ?? (after && after.id !== taskId ? after.id : null));
+    }
+  });
+}
+
+function clearDropMarkers() {
+  document.querySelectorAll('.drop-before, .drop-target').forEach((el) => el.classList.remove('drop-before', 'drop-target'));
+}

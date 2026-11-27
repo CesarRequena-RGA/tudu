@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Simple Todo</title>
+    <meta name="description" content="A simple to-do list that saves to a folder on your computer." />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#1e1e1e" media="(prefers-color-scheme: dark)" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'self'" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="icons/icon-192.png" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="app">
+      <aside id="sidebar" class="sidebar" aria-label="Views"></aside>
+      <div class="scrim" id="scrim" hidden></div>
+
+      <main class="main">
+        <header class="topbar">
+          <button type="button" class="icon-btn menu-btn" id="menu-btn" aria-label="Open menu" aria-controls="sidebar" aria-expanded="false"></button>
+          <h1 id="view-title">All tasks</h1>
+          <div class="view-controls" id="view-controls"></div>
+        </header>
+
+        <div class="filterbar">
+          <label class="search">
+            <span class="visually-hidden">Search tasks</span>
+            <input id="search" type="search" placeholder="Search  ( / )" autocomplete="off" />
+          </label>
+          <div id="filters" class="filters" role="group" aria-label="Filters"></div>
+        </div>
+
+        <div id="banner"></div>
+
+        <form id="quick-add" class="quick-add" autocomplete="off">
+          <label for="quick-add-input" class="visually-hidden">Add a task</label>
+          <input id="quick-add-input" placeholder="Add a task…  ( q )" />
+          <button type="submit" class="btn primary">Add</button>
+          <p class="hint">Shortcuts: <code>#project</code> <code>@owner</code> <code>!high</code> <code>^friday</code> · use <code>_</code> for spaces</p>
+        </form>
+
+        <section id="tasks" aria-live="polite"></section>
+      </main>
+    </div>
+
+    <dialog id="task-dialog" class="drawer" aria-labelledby="task-dialog-title"></dialog>
+    <dialog id="fields-dialog" class="modal" aria-labelledby="fields-dialog-title"></dialog>
+    <div id="popover" class="popover" popover></div>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+    <script type="module" src="src/app.js"></script>
+  </body>
+</html>

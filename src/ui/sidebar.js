@@ -1,0 +1,164 @@
+// Sidebar: built-in views, saved views, field settings and where data is saved.
+
+import { removeView } from '../model.js';
+import { BUILTIN_VIEWS, buildGroups } from '../query.js';
+import { exportFile, folderSupported, importFile } from '../storage.js';
+import { h, icon } from './dom.js';
+
+/** @param {HTMLElement} el */
+export function renderSidebar(el, ctx) {
+  const { store, ui } = ctx;
+  const today = ctx.today();
+  const count = (config) => buildGroups(store.data, { ...config, showCompleted: false, search: '' }, today).reduce((n, g) => n + g.tasks.length, 0);
+
+  const viewLink = (view, iconName, removable) =>
+    h(
+      'li',
+      { class: 'nav-item' },
+      h(
+        'button',
+        { type: 'button', class: 'nav-link', 'aria-current': ui.viewId === view.id ? 'page' : null, onclick: () => ctx.selectView(view.id) },
+        icon(iconName),
+        h('span', { class: 'nav-label' }, view.name),
+        h('span', { class: 'count' }, count(view.config) || ''),
+      ),
+      removable &&
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'icon-btn nav-remove',
+            'aria-label': `Delete view ${view.name}`,
+            onclick: () => {
+              if (!confirm(`Delete the view “${view.name}”? Your tasks are not affected.`)) return;
+              store.update((data) => removeView(data, view.id));
+              if (ui.viewId === view.id) ctx.selectView('all');
+            },
+          },
+          icon('x', 14),
+        ),
+    );
+
+  el.replaceChildren(
+    h('div', { class: 'brand' }, h('img', { src: 'icons/icon.svg', alt: '', width: 24, height: 24 }), 'Simple Todo'),
+    h('nav', { 'aria-label': 'Views' }, h('ul', { class: 'nav' }, BUILTIN_VIEWS.map((v) => viewLink(v, v.icon, false)))),
+    h(
+      'div',
+      { class: 'nav-section' },
+      h('h2', { class: 'nav-heading' }, 'My views'),
+      store.data.views.length
+        ? h('ul', { class: 'nav' }, store.data.views.map((v) => viewLink(v, 'view', true)))
+        : h('p', { class: 'muted small' }, 'Set filters, grouping or sorting, then “Save view”.'),
+    ),
+    h(
+      'div',
+      { class: 'sidebar-footer' },
+      h('button', { type: 'button', class: 'nav-link', onclick: () => ctx.openFields() }, icon('sliders'), h('span', { class: 'nav-label' }, 'Fields & tags')),
+      storageBlock(ctx),
+    ),
+  );
+}
+
+function storageBlock(ctx) {
+  const { store } = ctx;
+  const fileInput = h('input', {
+    type: 'file',
+    accept: 'application/json,.json',
+    hidden: true,
+    onchange: async (event) => {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      if (!confirm('Replace all current tasks with the imported file?')) return;
+      try {
+        store.replace(await importFile(file));
+        ctx.toast('Imported');
+      } catch {
+        ctx.toast('That file could not be read');
+      }
+    },
+  });
+
+  const labels = {
+    local: folderSupported ? 'Saved in this browser only' : 'Saved in this browser',
+    connected: `Saved to “${store.folderName}”`,
+    saving: 'Saving…',
+    'needs-permission': `“${store.folderName}” needs access`,
+    error: `Not saved: ${store.errorMessage}`,
+  };
+
+  return h(
+    'div',
+    { class: `storage storage-${store.status}` },
+    h('p', { class: 'storage-status' }, icon(store.status === 'connected' || store.status === 'saving' ? 'check' : 'folder', 16), labels[store.status]),
+    h(
+      'div',
+      { class: 'storage-actions' },
+      folderSupported &&
+        h('button', { type: 'button', class: 'link-btn', onclick: () => store.chooseFolder() }, store.folderName ? 'Change folder' : 'Choose folder'),
+      h('button', { type: 'button', class: 'link-btn', onclick: () => exportFile(store.data) }, 'Export'),
+      h('button', { type: 'button', class: 'link-btn', onclick: () => fileInput.click() }, 'Import'),
+      fileInput,
+    ),
+  );
+}
+
+/** Top-of-page prompt to connect a folder, shown until the data is safely in one. */
+export function renderBanner(el, ctx) {
+  const { store } = ctx;
+  if (store.status === 'needs-permission') {
+    return el.replaceChildren(
+      h(
+        'div',
+        { class: 'banner' },
+        h('p', null, h('strong', null, 'Reconnect your folder. '), `Your browser needs one click to keep saving to “${store.folderName}”.`),
+        h('button', { type: 'button', class: 'btn primary', onclick: () => store.reconnect() }, 'Reconnect'),
+      ),
+    );
+  }
+  if (store.status === 'error') {
+    return el.replaceChildren(
+      h(
+        'div',
+        { class: 'banner banner-error', role: 'alert' },
+        h('p', null, h('strong', null, 'Couldn’t save to your folder. '), store.errorMessage, ' Your changes are kept in this browser for now.'),
+        h('button', { type: 'button', class: 'btn', onclick: () => store.chooseFolder() }, 'Choose folder'),
+      ),
+    );
+  }
+  if (store.status === 'local' && folderSupported) {
+    return el.replaceChildren(
+      h(
+        'div',
+        { class: 'banner' },
+        h('p', null, h('strong', null, 'Keep your tasks safe. '), 'Pick a folder on your Mac (e.g. Documents/Todos) and tasks save there as todos.json.'),
+        h('button', { type: 'button', class: 'btn primary', onclick: () => store.chooseFolder() }, icon('folder', 16), 'Choose folder'),
+      ),
+    );
+  }
+  if (store.status === 'local' && !folderSupported && !sessionStorage.getItem('simple-todo:browser-note')) {
+    return el.replaceChildren(
+      h(
+        'div',
+        { class: 'banner' },
+        h('p', null, 'This browser can’t save to a folder. Tasks are kept in the browser; use ', h('strong', null, 'Export'), ' for backups, or open the app in Chrome, Edge, Arc or Brave.'),
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'btn',
+            onclick: () => {
+              try {
+                sessionStorage.setItem('simple-todo:browser-note', '1');
+              } catch {
+                /* ignore */
+              }
+              el.replaceChildren();
+            },
+          },
+          'Got it',
+        ),
+      ),
+    );
+  }
+  el.replaceChildren();
+}

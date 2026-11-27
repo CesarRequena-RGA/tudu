@@ -2,7 +2,7 @@
 // Pure functions only: easy to test, no DOM.
 
 import { BUCKETS, addDays, bucketOf } from './dates.js';
-import { defaultViewConfig, getField } from './model.js';
+import { defaultViewConfig, getField, valuesOf } from './model.js';
 
 /** @typedef {import('./model.js').Data} Data */
 /** @typedef {import('./model.js').Task} Task */
@@ -45,18 +45,18 @@ export function groupableFields(data) {
 function matchesSearch(task, search, data) {
   const q = search.trim().toLowerCase();
   if (!q) return true;
-  const textValues = data.fields.filter((f) => f.type === 'text').map((f) => task.values[f.id] ?? '');
+  const textValues = data.fields.filter((f) => f.type === 'text').map((f) => String(task.values[f.id] ?? ''));
   const optionLabels = data.fields
     .filter((f) => f.type === 'select')
-    .map((f) => f.options.find((o) => o.id === task.values[f.id])?.label ?? '');
+    .flatMap((f) => valuesOf(task, f.id).map((id) => f.options.find((o) => o.id === id)?.label ?? ''));
   return [task.title, task.description, ...task.subtasks.map((s) => s.title), ...textValues, ...optionLabels].some((text) =>
     text.toLowerCase().includes(q),
   );
 }
 
 /**
- * True if the task passes every active filter. Within one field the selected values are OR-ed;
- * across fields they are AND-ed.
+ * True if the task passes every active filter. Within one field the selected values are OR-ed
+ * (a task with several values matches if any of them is selected); across fields they are AND-ed.
  * @param {Task} task @param {ViewConfig} config @param {Data} data @param {string} today
  */
 export function matchesView(task, config, data, today) {
@@ -65,11 +65,21 @@ export function matchesView(task, config, data, today) {
     if (!selected?.length) continue;
     const field = getField(data, fieldId);
     if (!field) continue;
-    const value = task.values[fieldId];
-    const key = field.type === 'date' ? bucketOf(value, today) : (value ?? NONE);
-    if (!selected.includes(key)) return false;
+    if (!groupKeysOf(task, field, today).some((key) => selected.includes(key))) return false;
   }
   return matchesSearch(task, config.search ?? '', data);
+}
+
+/**
+ * The group keys a task belongs to for a field: a date bucket, its option ids, or NONE.
+ * A task with several values belongs to several groups.
+ * @param {Task} task @param {import('./model.js').Field} field @param {string} today
+ * @returns {string[]}
+ */
+export function groupKeysOf(task, field, today) {
+  if (field.type === 'date') return [bucketOf(/** @type {string} */ (task.values[field.id]), today)];
+  const values = valuesOf(task, field.id);
+  return values.length ? values : [NONE];
 }
 
 /**
@@ -125,10 +135,8 @@ export function buildGroups(data, config, today, { keepEmpty = false } = {}) {
   const field = getField(data, config.groupBy);
   const visible = data.tasks.filter((t) => matchesView(t, config, data, today));
   for (const task of visible) {
-    let key = 'all';
-    if (field?.type === 'date') key = bucketOf(task.values[field.id], today);
-    else if (field) key = task.values[field.id] ?? NONE;
-    (groups.find((g) => g.key === key) ?? groups[groups.length - 1]).tasks.push(task);
+    const keys = field ? groupKeysOf(task, field, today) : ['all'];
+    for (const key of keys) (groups.find((g) => g.key === key) ?? groups[groups.length - 1]).tasks.push(task);
   }
   for (const group of groups) group.tasks = sortTasks(group.tasks, config.sortBy, data);
   return keepEmpty ? groups : groups.filter((g) => g.tasks.length > 0);
@@ -146,6 +154,13 @@ export function valueForGroup(data, groupBy, groupKey, today) {
   if (field.type === 'select') return { fieldId: field.id, value: groupKey === NONE ? null : groupKey };
   const dates = { today, tomorrow: addDays(today, 1), week: addDays(today, 7), later: addDays(today, 14), none: null };
   return groupKey in dates ? { fieldId: field.id, value: dates[groupKey] } : undefined;
+}
+
+/** Number of open tasks a view shows (each task once, even if it's in several groups).
+ * @param {Data} data @param {ViewConfig} config @param {string} today */
+export function countTasks(data, config, today) {
+  const open = { ...config, showCompleted: false, search: '' };
+  return data.tasks.filter((t) => matchesView(t, open, data, today)).length;
 }
 
 /** Number of filter values currently selected. @param {ViewConfig} config */

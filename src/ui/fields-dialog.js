@@ -1,9 +1,11 @@
 // "Fields & tags": add custom fields, rename them, and manage pick-list values and colors.
 
-import { addField, ensureOption, removeField, removeOption } from '../model.js';
+import { addField, canBeMultiple, ensureOption, removeField, removeOption, setFieldMultiple } from '../model.js';
 import { h, icon } from './dom.js';
 
 const TYPE_LABELS = { select: 'Pick-list (tags)', date: 'Date', text: 'Text' };
+/** Choices when creating a field; "multi" is a pick-list that allows several values. */
+const NEW_FIELD_TYPES = { select: 'Pick-list (one value)', multi: 'Pick-list (multiple values)', date: 'Date', text: 'Text' };
 
 /** @param {HTMLDialogElement} dialog */
 export function openFieldsDialog(dialog, ctx) {
@@ -33,7 +35,7 @@ function build(dialog, ctx) {
   const typeSelect = h(
     'select',
     { id: 'new-field-type' },
-    Object.entries(TYPE_LABELS).map(([value, label]) => h('option', { value }, label)),
+    Object.entries(NEW_FIELD_TYPES).map(([value, label]) => h('option', { value }, label)),
   );
 
   dialog.replaceChildren(
@@ -56,7 +58,8 @@ function build(dialog, ctx) {
         onsubmit: (event) => {
           event.preventDefault();
           if (!nameInput.value.trim()) return;
-          edit((data) => addField(data, nameInput.value, typeSelect.value), true);
+          const multiple = typeSelect.value === 'multi';
+          edit((data) => addField(data, nameInput.value, multiple ? 'select' : typeSelect.value, { multiple }), true);
           ctx.toast(`Added field “${nameInput.value.trim()}”`);
         },
       },
@@ -98,6 +101,26 @@ function fieldCard(field, edit) {
             icon('trash', 16),
           ),
     ),
+    canBeMultiple(field) &&
+      h(
+        'label',
+        { class: 'switch multiple-switch' },
+        h('input', {
+          type: 'checkbox',
+          role: 'switch',
+          checked: Boolean(field.multiple),
+          onchange: (e) => {
+            const on = e.target.checked;
+            if (!on && !confirm(`Allow only one ${field.name.toLowerCase()} per task? Tasks with several keep only the first.`)) {
+              e.target.checked = true;
+              return;
+            }
+            edit((data) => setFieldMultiple(data, field.id, on), true);
+          },
+        }),
+        h('span', { class: 'switch-track', 'aria-hidden': 'true' }),
+        h('span', null, 'Allow multiple values per task'),
+      ),
     field.type === 'select' &&
       h(
         'div',

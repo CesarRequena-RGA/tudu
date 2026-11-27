@@ -1,7 +1,7 @@
 // Sidebar: built-in views, saved views, field settings and where data is saved.
 
 import { removeView } from '../model.js';
-import { BUILTIN_VIEWS, buildGroups } from '../query.js';
+import { BUILTIN_VIEWS, countTasks } from '../query.js';
 import { exportFile, folderSupported, importFile } from '../storage.js';
 import { h, icon } from './dom.js';
 
@@ -9,7 +9,7 @@ import { h, icon } from './dom.js';
 export function renderSidebar(el, ctx) {
   const { store, ui } = ctx;
   const today = ctx.today();
-  const count = (config) => buildGroups(store.data, { ...config, showCompleted: false, search: '' }, today).reduce((n, g) => n + g.tasks.length, 0);
+  const count = (config) => countTasks(store.data, config, today);
 
   const viewLink = (view, iconName, removable) =>
     h(

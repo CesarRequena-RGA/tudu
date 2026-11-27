@@ -10,10 +10,11 @@ export const PALETTE = ['#4073ff', '#299438', '#884dff', '#14aaf5', '#eb96eb', '
 
 /**
  * @typedef {{ id: string, label: string, color: string }} Option
- * @typedef {{ id: string, name: string, type: 'select' | 'date' | 'text', builtin?: boolean, options: Option[] }} Field
+ * @typedef {{ id: string, name: string, type: 'select' | 'date' | 'text', builtin?: boolean, multiple?: boolean, options: Option[] }} Field
  * @typedef {{ id: string, title: string, description: string, done: boolean }} Subtask
  * @typedef {{ id: string, title: string, description: string, done: boolean, completedAt: string | null,
- *   createdAt: string, order: number, values: Record<string, string>, subtasks: Subtask[] }} Task
+ *   createdAt: string, order: number, values: Record<string, string | string[]>, subtasks: Subtask[] }} Task
+ *   (A pick-list field with `multiple` stores an array of option ids; every other field stores a string.)
  * @typedef {{ layout: 'list' | 'board', groupBy: string, sortBy: string, showCompleted: boolean,
  *   filters: Record<string, string[]>, search: string }} ViewConfig
  * @typedef {{ id: string, name: string, config: ViewConfig }} SavedView
@@ -78,6 +79,7 @@ export function normalizeData(raw) {
           name: str(f.name, 'Field'),
           type: f.type,
           ...(f.builtin ? { builtin: true } : {}),
+          ...(f.type === 'select' && f.multiple && f.id !== 'importance' ? { multiple: true } : {}),
           options: Array.isArray(f.options)
             ? f.options
                 .filter((o) => o && typeof o.id === 'string')
@@ -101,7 +103,7 @@ export function normalizeData(raw) {
           completedAt: t.done ? str(t.completedAt, null) : null,
           createdAt: str(t.createdAt, new Date(0).toISOString()),
           order: Number.isFinite(t.order) ? t.order : i,
-          values: t.values && typeof t.values === 'object' ? Object.fromEntries(Object.entries(t.values).filter(([, v]) => typeof v === 'string' && v !== '')) : {},
+          values: normalizeValues(t.values, fields),
           subtasks: Array.isArray(t.subtasks)
             ? t.subtasks
                 .filter((s) => s && typeof s.id === 'string')
@@ -119,6 +121,23 @@ export function normalizeData(raw) {
   return { version: SCHEMA_VERSION, updatedAt: str(input.updatedAt, base.updatedAt), fields, tasks, views };
 }
 
+/**
+ * Keeps known value shapes and converts between single and multiple to match each field.
+ * @param {unknown} raw @param {Field[]} fields
+ */
+function normalizeValues(raw, fields) {
+  /** @type {Record<string, string | string[]>} */
+  const values = {};
+  if (!raw || typeof raw !== 'object') return values;
+  for (const [fieldId, value] of Object.entries(raw)) {
+    const list = (Array.isArray(value) ? value : [value]).filter((v) => typeof v === 'string' && v !== '');
+    if (!list.length) continue;
+    const field = fields.find((f) => f.id === fieldId);
+    values[fieldId] = field?.multiple ? [...new Set(list)] : list[0];
+  }
+  return values;
+}
+
 // ---- Fields -------------------------------------------------------------
 
 /** @param {Data} data @param {string} id */
@@ -126,11 +145,35 @@ export function getField(data, id) {
   return data.fields.find((f) => f.id === id);
 }
 
-/** @param {Data} data @param {string} name @param {Field['type']} type */
-export function addField(data, name, type) {
+/** Fields that can hold several values. Importance stays single: it's used for sorting. @param {Field} field */
+export function canBeMultiple(field) {
+  return field.type === 'select' && field.id !== 'importance';
+}
+
+/** @param {Data} data @param {string} name @param {Field['type']} type @param {{ multiple?: boolean }} [options] */
+export function addField(data, name, type, { multiple = false } = {}) {
+  /** @type {Field} */
   const field = { id: uid(), name: name.trim() || 'New field', type, options: [] };
+  if (multiple && canBeMultiple(field)) field.multiple = true;
   data.fields.push(field);
   return field;
+}
+
+/**
+ * Switches a pick-list between one and several values, converting existing task values.
+ * Going back to single keeps each task's first value.
+ * @param {Data} data @param {string} fieldId @param {boolean} multiple
+ */
+export function setFieldMultiple(data, fieldId, multiple) {
+  const field = getField(data, fieldId);
+  if (!field || !canBeMultiple(field)) return;
+  if (multiple) field.multiple = true;
+  else delete field.multiple;
+  for (const task of data.tasks) {
+    const current = valuesOf(task, fieldId);
+    if (!current.length) continue;
+    task.values[fieldId] = multiple ? current : current[0];
+  }
 }
 
 /** @param {Data} data @param {string} fieldId */
@@ -163,7 +206,7 @@ export function removeOption(data, fieldId, optionId) {
   if (!field) return;
   field.options = field.options.filter((o) => o.id !== optionId);
   for (const task of data.tasks) {
-    if (task.values[fieldId] === optionId) delete task.values[fieldId];
+    if (valuesOf(task, fieldId).includes(optionId)) setValue(data, task, fieldId, valuesOf(task, fieldId).filter((v) => v !== optionId));
   }
 }
 
@@ -209,19 +252,60 @@ export function setDone(task, done) {
 }
 
 /**
- * Sets (or clears, with an empty value) a field value on a task, validating it against the field type.
- * @param {Data} data @param {Task} task @param {string} fieldId @param {string | null | undefined} value
+ * A task's values for a field as a list, whether the field holds one value or several.
+ * @param {Task} task @param {string} fieldId
+ * @returns {string[]}
+ */
+export function valuesOf(task, fieldId) {
+  const value = task.values[fieldId];
+  if (Array.isArray(value)) return value;
+  return value ? [value] : [];
+}
+
+/**
+ * Sets (or clears, with an empty value) a field value on a task, validating it against the field.
+ * Multiple pick-lists accept a list; a single id is treated as a one-item list.
+ * @param {Data} data @param {Task} task @param {string} fieldId @param {string | string[] | null | undefined} value
  */
 export function setValue(data, task, fieldId, value) {
   const field = getField(data, fieldId);
   if (!field) return;
-  if (value == null || value === '') {
+  const list = (Array.isArray(value) ? value : [value]).filter((v) => typeof v === 'string' && v !== '');
+  if (!list.length) {
     delete task.values[fieldId];
     return;
   }
-  if (field.type === 'select' && !field.options.some((o) => o.id === value)) return;
-  if (field.type === 'date' && !isISODate(value)) return;
-  task.values[fieldId] = value;
+  if (field.type === 'select') {
+    const valid = [...new Set(list)].filter((id) => field.options.some((o) => o.id === id));
+    if (!valid.length) return;
+    task.values[fieldId] = field.multiple ? valid : valid[0];
+    return;
+  }
+  if (field.type === 'date' && !isISODate(list[0])) return;
+  task.values[fieldId] = list[0];
+}
+
+/**
+ * Adds or removes one value of a multiple pick-list (or sets/clears a single one).
+ * @param {Data} data @param {Task} task @param {string} fieldId @param {string} optionId @param {boolean} on
+ */
+export function toggleValue(data, task, fieldId, optionId, on) {
+  const current = valuesOf(task, fieldId);
+  const next = on ? [...current, optionId] : current.filter((v) => v !== optionId);
+  setValue(data, task, fieldId, getField(data, fieldId)?.multiple ? next : on ? optionId : null);
+}
+
+/**
+ * Moves a task from one value to another, e.g. when dragged between board columns.
+ * For a multiple field only `from` is swapped for `to`; the task keeps its other values.
+ * @param {Data} data @param {Task} task @param {string} fieldId
+ * @param {string | null} from @param {string | null} to  null means "no value"
+ */
+export function replaceValue(data, task, fieldId, from, to) {
+  const field = getField(data, fieldId);
+  if (!field?.multiple || to === null) return setValue(data, task, fieldId, to);
+  const next = valuesOf(task, fieldId).filter((v) => v !== from);
+  setValue(data, task, fieldId, [...next, to]);
 }
 
 /**

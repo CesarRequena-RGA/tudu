@@ -1,6 +1,6 @@
 // The task detail drawer: title, description, fields and subtasks.
 
-import { addSubtask, ensureOption, getTask, removeSubtask, removeTask, setDone, setValue } from '../model.js';
+import { addSubtask, ensureOption, getTask, removeSubtask, removeTask, setDone, setValue, toggleValue, valuesOf } from '../model.js';
 import { h, icon } from './dom.js';
 
 const NEW_OPTION = '__new__';
@@ -110,48 +110,54 @@ function fieldRow(field, task, edit, ctx) {
   const value = task.values[field.id] ?? '';
   let control;
 
-  if (field.type === 'select') {
-    const current = field.options.find((o) => o.id === value);
+  if (field.type === 'select' && field.multiple) {
+    const chosen = valuesOf(task, field.id)
+      .map((optionId) => field.options.find((o) => o.id === optionId))
+      .filter(Boolean);
     control = h(
-      'select',
-      {
+      'div',
+      { class: 'multi-control' },
+      chosen.map((o) =>
+        h(
+          'span',
+          { class: 'multi-chip', style: { '--chip': o.color } },
+          o.label,
+          h(
+            'button',
+            { type: 'button', class: 'icon-btn', 'aria-label': `Remove ${o.label}`, onclick: () => edit((data) => toggleValue(data, task, field.id, o.id, false), true) },
+            icon('x', 12),
+          ),
+        ),
+      ),
+      optionPicker({
         id,
-        style: current ? { '--chip': current.color } : null,
-        class: current ? 'has-value' : '',
-        onchange: (e) => {
-          if (e.target.value !== NEW_OPTION) return edit((data) => setValue(data, task, field.id, e.target.value), true);
-          // Swap the dropdown for a text box to name the new value.
-          const input = h('input', {
-            id,
-            placeholder: `New ${field.name.toLowerCase()}…`,
-            onkeydown: (ev) => {
-              if (ev.key === 'Enter') {
-                ev.preventDefault();
-                input.blur();
-              } else if (ev.key === 'Escape') {
-                ev.preventDefault();
-                ev.stopPropagation();
-                input.value = '';
-                input.blur();
-              }
-            },
-            onblur: () => {
-              const label = input.value.trim();
-              edit((data) => {
-                const option = label && ensureOption(data, field.id, label);
-                if (option) setValue(data, task, field.id, option.id);
-              }, true);
-              document.getElementById(id)?.focus();
-            },
-          });
-          e.target.replaceWith(input);
-          input.focus();
-        },
-      },
-      h('option', { value: '' }, '—'),
-      field.options.map((o) => h('option', { value: o.id, selected: o.id === value }, o.label)),
-      h('option', { value: NEW_OPTION }, `+ New ${field.name.toLowerCase()}…`),
+        field,
+        options: field.options.filter((o) => !chosen.includes(o)),
+        emptyLabel: chosen.length ? '+ Add…' : '+ Add',
+        onPick: (optionId) => edit((data) => toggleValue(data, task, field.id, optionId, true), true),
+        onCreate: (label) =>
+          edit((data) => {
+            const option = ensureOption(data, field.id, label);
+            if (option) toggleValue(data, task, field.id, option.id, true);
+          }, true),
+      }),
     );
+  } else if (field.type === 'select') {
+    const current = field.options.find((o) => o.id === value);
+    control = optionPicker({
+      id,
+      field,
+      options: field.options,
+      selectedId: current?.id,
+      color: current?.color,
+      emptyLabel: '—',
+      onPick: (optionId) => edit((data) => setValue(data, task, field.id, optionId), true),
+      onCreate: (label) =>
+        edit((data) => {
+          const option = ensureOption(data, field.id, label);
+          if (option) setValue(data, task, field.id, option.id);
+        }, true),
+    });
   } else if (field.type === 'date') {
     control = h(
       'div',
@@ -169,6 +175,52 @@ function fieldRow(field, task, edit, ctx) {
   }
 
   return h('div', { class: 'field-row' }, h('label', { for: id }, field.name), control);
+}
+
+/**
+ * A dropdown of a field's values with a "+ New…" entry that turns into a text box.
+ * @param {{ id: string, field: import('../model.js').Field, options: import('../model.js').Option[],
+ *   selectedId?: string, color?: string, emptyLabel: string,
+ *   onPick: (optionId: string) => void, onCreate: (label: string) => void }} props
+ */
+function optionPicker({ id, field, options, selectedId, color, emptyLabel, onPick, onCreate }) {
+  return h(
+    'select',
+    {
+      id,
+      style: color ? { '--chip': color } : null,
+      class: color ? 'has-value' : '',
+      onchange: (e) => {
+        if (e.target.value !== NEW_OPTION) return onPick(e.target.value);
+        // Swap the dropdown for a text box to name the new value.
+        const input = h('input', {
+          id,
+          placeholder: `New ${field.name.toLowerCase()}…`,
+          onkeydown: (ev) => {
+            if (ev.key === 'Enter') {
+              ev.preventDefault();
+              input.blur();
+            } else if (ev.key === 'Escape') {
+              ev.preventDefault();
+              ev.stopPropagation();
+              input.value = '';
+              input.blur();
+            }
+          },
+          onblur: () => {
+            const label = input.value.trim();
+            onCreate(label);
+            document.getElementById(id)?.focus();
+          },
+        });
+        e.target.replaceWith(input);
+        input.focus();
+      },
+    },
+    h('option', { value: '' }, emptyLabel),
+    options.map((o) => h('option', { value: o.id, selected: o.id === selectedId }, o.label)),
+    h('option', { value: NEW_OPTION }, `+ New ${field.name.toLowerCase()}…`),
+  );
 }
 
 function subtaskSection(task, edit) {

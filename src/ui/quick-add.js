@@ -126,10 +126,13 @@ function createTask(text, ctx) {
   const parsed = parseQuickAdd(text, ctx.today());
   if (!parsed.title) return;
   store.update((data) => {
-    /** @type {Record<string, string>} */
+    /** @type {Record<string, string | string[]>} */
     const values = {};
-    if (parsed.project) values.project = ensureOption(data, 'project', parsed.project)?.id ?? '';
-    if (parsed.owner) values.owner = ensureOption(data, 'owner', parsed.owner)?.id ?? '';
+    for (const [fieldId, labels] of [['project', parsed.projects], ['owner', parsed.owners]]) {
+      const ids = labels.map((label) => ensureOption(data, fieldId, label)?.id).filter(Boolean);
+      // A single-value field keeps the last one typed.
+      if (ids.length) values[fieldId] = getField(data, fieldId)?.multiple ? ids : ids[ids.length - 1];
+    }
     if (parsed.importance && getField(data, 'importance')?.options.some((o) => o.id === parsed.importance)) values.importance = parsed.importance;
     if (parsed.deadline) values.deadline = parsed.deadline;
     // New tasks pick up the values the current view filters on, so they don't vanish from view.

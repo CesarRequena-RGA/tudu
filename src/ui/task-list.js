@@ -1,7 +1,7 @@
 // Renders tasks as a list or a board, with drag and drop.
 
 import { bucketOf, formatDate } from '../dates.js';
-import { addTask, getField, getTask, moveTask, removeTask, setDone, setValue } from '../model.js';
+import { addTask, getField, getTask, moveTask, removeTask, replaceValue, setDone, valuesOf } from '../model.js';
 import { activeFilterCount, buildGroups, valueForGroup } from '../query.js';
 import { h, icon } from './dom.js';
 
@@ -139,7 +139,7 @@ function renderTask(task, ctx, groupKey) {
         { class: 'task-main' },
         h('button', { type: 'button', class: 'task-title', onclick: () => ctx.openTask(task.id) }, task.title || 'Untitled'),
         task.description && h('p', { class: 'task-desc' }, task.description.split('\n')[0]),
-        renderMeta(task, ctx, today, subDone),
+        renderMeta(task, ctx, today, subDone, groupKey),
       ),
       h(
         'button',
@@ -166,7 +166,7 @@ function renderTask(task, ctx, groupKey) {
   return li;
 }
 
-function renderMeta(task, ctx, today, subDone) {
+function renderMeta(task, ctx, today, subDone, groupKey) {
   const data = ctx.store.data;
   const groupBy = ctx.ui.config.groupBy;
   // Built-in fields first in a fixed order, then custom fields as they're defined.
@@ -174,9 +174,13 @@ function renderMeta(task, ctx, today, subDone) {
   const fields = [...data.fields].sort((a, b) => rankOf(order, a.id) - rankOf(order, b.id));
 
   const parts = fields
-    // The grouped-by field is already shown in the group header.
-    .filter((field) => task.values[field.id] && !(field.id === groupBy && field.type === 'select'))
-    .map((field) => fieldTag(field, task.values[field.id], today))
+    .filter((field) => task.values[field.id])
+    .flatMap((field) => {
+      if (field.type !== 'select') return [task.values[field.id]].map((value) => fieldTag(field, value, today));
+      // The group header already shows the grouped-by value; show only the task's other values.
+      const values = valuesOf(task, field.id).filter((id) => !(field.id === groupBy && id === groupKey));
+      return values.map((value) => fieldTag(field, value, today));
+    })
     .filter(Boolean);
 
   if (task.subtasks.length) {
@@ -283,11 +287,14 @@ function deleteTask(task, ctx) {
 // ---- Drag and drop -----------------------------------------------------------
 
 const DRAG_TYPE = 'application/x-simple-todo-task';
+const FROM_TYPE = 'application/x-simple-todo-from-group';
 
 function makeDraggable(li, task, groupKey, ctx) {
   li.addEventListener('dragstart', (event) => {
     if (event.target !== li) return;
     event.dataTransfer.setData(DRAG_TYPE, task.id);
+    // The group it came from matters when a task is in several groups (multiple values).
+    event.dataTransfer.setData(FROM_TYPE, groupKey);
     event.dataTransfer.effectAllowed = 'move';
     requestAnimationFrame(() => li.classList.add('dragging'));
   });
@@ -309,7 +316,7 @@ function makeDraggable(li, task, groupKey, ctx) {
     event.preventDefault();
     event.stopPropagation();
     clearDropMarkers();
-    dropTask(id, groupKey, task.id, ctx);
+    dropTask(id, event.dataTransfer.getData(FROM_TYPE), groupKey, task.id, ctx);
   });
 }
 
@@ -330,18 +337,21 @@ function makeDropZone(container, groupKey, ctx) {
     if (!id) return;
     event.preventDefault();
     clearDropMarkers();
-    dropTask(id, groupKey, null, ctx);
+    dropTask(id, event.dataTransfer.getData(FROM_TYPE), groupKey, null, ctx);
   });
 }
 
-function dropTask(taskId, groupKey, beforeId, ctx) {
+function dropTask(taskId, fromKey, groupKey, beforeId, ctx) {
   const { ui } = ctx;
   const today = ctx.today();
   ctx.store.update((data) => {
     const task = getTask(data, taskId);
     if (!task) return;
     const target = valueForGroup(data, ui.config.groupBy, groupKey, today);
-    if (target) setValue(data, task, target.fieldId, target.value);
+    if (target && fromKey !== groupKey) {
+      const from = valueForGroup(data, ui.config.groupBy, fromKey, today);
+      replaceValue(data, task, target.fieldId, from?.value ?? null, target.value);
+    }
     if (ui.config.sortBy === 'manual') {
       // Dropped on empty space: put it after the last task of that group.
       const group = buildGroups(data, ui.config, today, { keepEmpty: true }).find((g) => g.key === groupKey);

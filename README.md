@@ -4,7 +4,7 @@ A simple, friendly to-do app that runs in your browser and saves your tasks to *
 
 - Tasks with descriptions and one level of subtasks
 - Built-in fields: **Project**, **Deadline**, **Owner**, **Importance**, plus your own custom fields (pick-list, date or text)
-- Pick-list values act as colored tags you add as you go
+- Pick-list values act as colored tags you add as you go. Any pick-list (except Importance) can allow **multiple values**, e.g. a task in two projects
 - Filters, search, sorting (manual drag-and-drop by default), grouping by any field
 - **List** and **Board** layouts. Dragging a card between columns changes its value
 - Built-in views (All, Today, Next 7 days, Overdue) and your own saved views
@@ -29,7 +29,7 @@ Call Ana #ClientX @Cesar !high ^friday
 
 | Shortcut | Sets | Examples |
 |---|---|---|
-| `#word` | Project (created if new) | `#Home`, `#Client_X` → "Client X" |
+| `#word` | Project (created if new). Repeat for several if Project allows multiple | `#Home`, `#Client_X` → "Client X", `#Work #Home` |
 | `@word` | Owner (created if new) | `@Ana` |
 | `!word` | Importance | `!high` `!medium` `!low`, or `!1` `!2` `!3` |
 | `^word` | Deadline | `^today` `^tomorrow` `^mon` `^2026-12-24` |
@@ -45,7 +45,7 @@ Keyboard: `q` add a task · `/` search · `Esc` close.
 | `todos.json` in your chosen folder | The source of truth. Plain JSON, so it works with Time Machine and iCloud Drive |
 | Browser storage (`localStorage`) | A safety copy, updated instantly. The only storage in Safari/Firefox |
 
-When both exist, the one changed most recently wins. **No task data is ever sent anywhere or stored in this repository.** `.gitignore` blocks `todos*.json` as an extra guard.
+When both exist, the one changed most recently wins. A multiple-value field stores a list of ids (`"project": ["…", "…"]`); other fields store a single string. **No task data is ever sent anywhere or stored in this repository.** `.gitignore` blocks `todos*.json` as an extra guard.
 
 Avoid editing tasks in two browser windows at the same time: the last save wins.
 

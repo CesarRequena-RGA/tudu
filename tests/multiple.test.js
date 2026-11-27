@@ -13,9 +13,9 @@ function fixture() {
   const data = createDefaultData();
   setFieldMultiple(data, 'project', true);
   const [work, home, gym] = ['Work', 'Home', 'Gym'].map((p) => ensureOption(data, 'project', p));
-  const both = addTask(data, { title: 'Both', values: { project: [work.id, home.id] } });
-  const one = addTask(data, { title: 'One', values: { project: work.id } });
   const none = addTask(data, { title: 'None' });
+  const one = addTask(data, { title: 'One', values: { project: work.id } });
+  const both = addTask(data, { title: 'Both', values: { project: [work.id, home.id] } });
   return { data, work, home, gym, both, one, none };
 }
 

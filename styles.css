@@ -304,6 +304,10 @@ textarea:focus {
   display: grid;
   gap: 8px;
 }
+.sidebar-switch {
+  padding: 7px 8px;
+  color: var(--text);
+}
 .storage {
   padding: 10px;
   border: 1px solid var(--border);
@@ -381,6 +385,7 @@ textarea:focus {
   padding: 5px 6px;
 }
 .switch {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -454,6 +459,21 @@ textarea:focus {
   border-color: var(--accent);
   background: var(--accent-soft);
   color: var(--accent);
+}
+.filter-chip.exclude {
+  border-style: dashed;
+}
+.filter-op {
+  font-weight: 400;
+  font-style: italic;
+}
+.filter-mode {
+  display: flex;
+  margin: 0 4px 6px;
+}
+.filter-mode .seg-btn {
+  flex: 1;
+  justify-content: center;
 }
 .filter-value {
   font-weight: 600;
@@ -789,7 +809,10 @@ textarea:focus {
   padding-bottom: 12px;
 }
 .column {
+  /* Fixed width: long titles or descriptions wrap/truncate instead of widening the column. */
   flex: 0 0 272px;
+  width: 272px;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -804,8 +827,15 @@ textarea:focus {
 }
 .column .task-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   min-height: 24px;
+}
+.task.card .task-desc {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
 }
 .task.card {
   border: 1px solid var(--border);
@@ -816,10 +846,21 @@ textarea:focus {
 .task.card:hover {
   box-shadow: 0 2px 8px rgb(0 0 0 / 0.08);
 }
-.column-add input {
+.group-add input {
   width: 100%;
   border-style: dashed;
   background: transparent;
+}
+.group .group-add {
+  margin-top: 6px;
+}
+.group .group-add input:not(:focus) {
+  border-color: transparent;
+  color: var(--text-muted);
+  padding-left: 30px;
+}
+.group .group-add input:not(:focus)::placeholder {
+  color: var(--text-muted);
 }
 
 /* ---------- Dialogs ---------- */

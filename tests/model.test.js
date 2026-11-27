@@ -10,12 +10,12 @@ test('default data has the four built-in fields', () => {
   assert.deepEqual(data.fields.map((f) => f.id), ['project', 'deadline', 'owner', 'importance']);
 });
 
-test('addTask appends with increasing order and validated values', () => {
+test('addTask puts new tasks on top and validates values', () => {
   const data = createDefaultData();
   const a = addTask(data, { title: '  First  ' });
   const b = addTask(data, { title: 'Second', values: { importance: 'high', deadline: 'not-a-date', owner: 'missing' } });
   assert.equal(a.title, 'First');
-  assert.ok(b.order > a.order);
+  assert.ok(b.order < a.order, 'newer task sorts first');
   assert.deepEqual(b.values, { importance: 'high' });
 });
 
@@ -57,12 +57,13 @@ test('removing an option or field clears it from tasks', () => {
 
 test('moveTask reorders manually', () => {
   const data = createDefaultData();
-  const [a, b, c] = ['a', 'b', 'c'].map((title) => addTask(data, { title }));
+  const [c, b, a] = ['c', 'b', 'a'].map((title) => addTask(data, { title })); // list shows a, b, c
+  const order = () => [...data.tasks].sort((x, y) => x.order - y.order).map((t) => t.title);
+  assert.deepEqual(order(), ['a', 'b', 'c']);
   moveTask(data, c.id, a.id);
-  const titles = [...data.tasks].sort((x, y) => x.order - y.order).map((t) => t.title);
-  assert.deepEqual(titles, ['c', 'a', 'b']);
+  assert.deepEqual(order(), ['c', 'a', 'b']);
   moveTask(data, c.id, null);
-  assert.deepEqual([...data.tasks].sort((x, y) => x.order - y.order).map((t) => t.title), ['a', 'b', 'c']);
+  assert.deepEqual(order(), ['a', 'b', 'c']);
   assert.ok(b);
 });
 
@@ -79,12 +80,13 @@ test('normalizeData survives junk and restores built-in fields', () => {
   const data = normalizeData({
     fields: [{ id: 'mood', name: 'Mood', type: 'select', options: [{ id: 'o1', label: 'Happy' }] }, { id: 'bad', type: 'weird' }],
     tasks: [{ id: 't1', title: 'Hi', values: { mood: 'o1', junk: 5 }, subtasks: [{ id: 's1', title: 'Sub' }, 'nope'] }, 'garbage'],
-    views: [{ id: 'v1', name: 'Mine', config: { layout: 'board' } }],
+    views: [{ id: 'v1', name: 'Mine', config: { layout: 'board', sortBy: 'deadline' } }],
   });
   assert.deepEqual(data.fields.map((f) => f.id), ['mood', 'project', 'deadline', 'owner', 'importance']);
   assert.equal(data.tasks.length, 1);
   assert.deepEqual(data.tasks[0].values, { mood: 'o1' });
   assert.equal(data.tasks[0].subtasks.length, 1);
   assert.equal(data.views[0].config.layout, 'board');
-  assert.equal(data.views[0].config.sortBy, 'manual');
+  assert.equal(data.views[0].config.sortBy, undefined, 'removed settings are dropped');
+  assert.deepEqual(data.views[0].config.exclude, []);
 });

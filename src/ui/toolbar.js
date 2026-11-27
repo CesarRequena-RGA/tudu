@@ -1,7 +1,7 @@
 // View controls (layout, grouping, sorting, completed toggle) and the filter chips.
 
 import { BUCKETS } from '../dates.js';
-import { NONE, SORTS, activeFilterCount, groupableFields } from '../query.js';
+import { NONE, activeFilterCount, groupableFields } from '../query.js';
 import { h, icon } from './dom.js';
 
 /** @param {HTMLElement} el */
@@ -48,19 +48,6 @@ export function renderViewControls(el, ctx) {
       [...(config.layout === 'board' ? [] : [{ value: 'none', label: 'None' }]), ...groupable.map((f) => ({ value: f.id, label: f.name }))],
       (groupBy) => ctx.setConfig({ groupBy }),
     ),
-    select(
-      'Sort',
-      config.sortBy,
-      SORTS.map((s) => ({ value: s.key, label: s.label })),
-      (sortBy) => ctx.setConfig({ sortBy }),
-    ),
-    h(
-      'label',
-      { class: 'switch' },
-      h('input', { type: 'checkbox', role: 'switch', checked: config.showCompleted, onchange: (e) => ctx.setConfig({ showCompleted: e.target.checked }) }),
-      h('span', { class: 'switch-track', 'aria-hidden': 'true' }),
-      h('span', null, 'Completed'),
-    ),
     h('button', { type: 'button', class: 'btn', onclick: () => ctx.saveCurrentView() }, 'Save view'),
   );
 }
@@ -77,6 +64,7 @@ export function renderFilters(el, ctx) {
       field.type === 'date'
         ? BUCKETS.map((b) => ({ value: b.key, label: b.label, color: '' }))
         : [...field.options.map((o) => ({ value: o.id, label: o.label, color: o.color })), { value: NONE, label: `No ${field.name.toLowerCase()}`, color: '' }];
+    const exclude = ui.config.exclude?.includes(field.id);
     const summary =
       selected.length === 1 ? choices.find((c) => c.value === selected[0])?.label : selected.length > 1 ? `${selected.length} selected` : '';
 
@@ -84,12 +72,13 @@ export function renderFilters(el, ctx) {
       'button',
       {
         type: 'button',
-        class: `filter-chip${selected.length ? ' active' : ''}`,
+        class: `filter-chip${selected.length ? ' active' : ''}${selected.length && exclude ? ' exclude' : ''}`,
         'aria-haspopup': 'true',
-        'aria-label': `Filter by ${field.name}${summary ? `: ${summary}` : ''}`,
+        'aria-label': `Filter by ${field.name}${summary ? `: ${exclude ? 'not ' : ''}${summary}` : ''}`,
         onclick: (event) => openChoices(popover, event.currentTarget, field, choices, ctx),
       },
       h('span', null, field.name),
+      summary && exclude && h('span', { class: 'filter-op' }, 'not'),
       summary && h('span', { class: 'filter-value' }, summary),
       icon('chevron', 14),
     );
@@ -113,8 +102,26 @@ function openChoices(popover, anchor, field, choices, ctx) {
   };
 
   const selected = () => ctx.ui.config.filters[field.id] ?? [];
+  const isExclude = () => ctx.ui.config.exclude?.includes(field.id) ?? false;
+  const modeButton = (exclude, label) =>
+    h(
+      'button',
+      {
+        type: 'button',
+        class: 'seg-btn',
+        'aria-pressed': String(isExclude() === exclude),
+        onclick: (event) => {
+          const others = (ctx.ui.config.exclude ?? []).filter((id) => id !== field.id);
+          ctx.setConfig({ exclude: exclude ? [...others, field.id] : others });
+          const group = event.currentTarget.parentElement;
+          group.querySelectorAll('.seg-btn').forEach((b) => b.setAttribute('aria-pressed', String(b === event.currentTarget)));
+        },
+      },
+      label,
+    );
   popover.replaceChildren(
     h('p', { class: 'popover-title' }, field.name),
+    h('div', { class: 'seg filter-mode', role: 'group', 'aria-label': 'Filter mode' }, modeButton(false, 'Show only'), modeButton(true, 'Hide')),
     choices.length === 1 && field.type === 'select'
       ? h('p', { class: 'muted small' }, 'No values yet. Add them from a task or in Fields & tags.')
       : null,

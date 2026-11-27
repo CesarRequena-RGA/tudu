@@ -1,7 +1,7 @@
 // Entry point: wires the store, the view state and the UI together.
 
 import { todayISO } from './dates.js';
-import { addView, defaultViewConfig } from './model.js';
+import { addView, defaultViewConfig, normalizeViewConfig } from './model.js';
 import { BUILTIN_VIEWS } from './query.js';
 import { createStore } from './store.js';
 import { icon } from './ui/dom.js';
@@ -23,7 +23,7 @@ const ui = loadUi();
 function loadUi() {
   try {
     const saved = JSON.parse(localStorage.getItem(UI_KEY) ?? 'null');
-    if (saved?.config) return { viewId: saved.viewId ?? 'all', config: { ...defaultViewConfig(), ...saved.config, search: '' } };
+    if (saved?.config) return { viewId: saved.viewId ?? 'all', config: { ...normalizeViewConfig(saved.config), search: '' } };
   } catch {
     /* ignore */
   }
@@ -55,7 +55,8 @@ const ctx = {
   selectView(viewId) {
     const view = [...BUILTIN_VIEWS, ...store.data.views].find((v) => v.id === viewId) ?? BUILTIN_VIEWS[0];
     ui.viewId = view.id;
-    ui.config = { ...defaultViewConfig(), ...structuredClone(view.config), search: ui.config.search };
+    // Search and "Show completed tasks" carry over between views.
+    ui.config = { ...normalizeViewConfig(structuredClone(view.config)), search: ui.config.search, showCompleted: ui.config.showCompleted };
     saveUi();
     closeSidebar();
     render();
@@ -65,7 +66,7 @@ const ctx = {
     const name = prompt('Name this view', '');
     if (!name?.trim()) return;
     let id = '';
-    store.update((data) => (id = addView(data, name, { ...ui.config, search: '' }).id));
+    store.update((data) => (id = addView(data, name, { ...ui.config, search: '', showCompleted: false }).id));
     ctx.selectView(id);
     toast(`Saved view “${name.trim()}”`);
   },

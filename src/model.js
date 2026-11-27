@@ -15,8 +15,9 @@ export const PALETTE = ['#4073ff', '#299438', '#884dff', '#14aaf5', '#eb96eb', '
  * @typedef {{ id: string, title: string, description: string, done: boolean, completedAt: string | null,
  *   createdAt: string, order: number, values: Record<string, string | string[]>, subtasks: Subtask[] }} Task
  *   (A pick-list field with `multiple` stores an array of option ids; every other field stores a string.)
- * @typedef {{ layout: 'list' | 'board', groupBy: string, sortBy: string, showCompleted: boolean,
- *   filters: Record<string, string[]>, search: string }} ViewConfig
+ * @typedef {{ layout: 'list' | 'board', groupBy: string, showCompleted: boolean,
+ *   filters: Record<string, string[]>, exclude: string[], search: string }} ViewConfig
+ *   (`exclude` lists the field ids whose filter hides matching tasks instead of keeping them.)
  * @typedef {{ id: string, name: string, config: ViewConfig }} SavedView
  * @typedef {{ version: number, updatedAt: string, fields: Field[], tasks: Task[], views: SavedView[] }} Data
  */
@@ -55,7 +56,7 @@ export function createDefaultData() {
 
 /** @returns {ViewConfig} */
 export function defaultViewConfig() {
-  return { layout: 'list', groupBy: 'none', sortBy: 'manual', showCompleted: false, filters: {}, search: '' };
+  return { layout: 'list', groupBy: 'none', showCompleted: false, filters: {}, exclude: [], search: '' };
 }
 
 const str = (v, fallback = '') => (typeof v === 'string' ? v : fallback);
@@ -115,10 +116,28 @@ export function normalizeData(raw) {
   const views = Array.isArray(input.views)
     ? input.views
         .filter((v) => v && typeof v.id === 'string')
-        .map((v) => ({ id: v.id, name: str(v.name, 'View'), config: { ...defaultViewConfig(), ...(v.config ?? {}) } }))
+        .map((v) => ({ id: v.id, name: str(v.name, 'View'), config: normalizeViewConfig(v.config) }))
     : [];
 
   return { version: SCHEMA_VERSION, updatedAt: str(input.updatedAt, base.updatedAt), fields, tasks, views };
+}
+
+/**
+ * Fills in a view configuration and drops settings that no longer exist (like the old sortBy).
+ * @param {unknown} raw
+ * @returns {ViewConfig}
+ */
+export function normalizeViewConfig(raw) {
+  const input = raw && typeof raw === 'object' ? /** @type {any} */ (raw) : {};
+  const base = defaultViewConfig();
+  return {
+    layout: input.layout === 'board' ? 'board' : 'list',
+    groupBy: str(input.groupBy, base.groupBy),
+    showCompleted: Boolean(input.showCompleted),
+    filters: input.filters && typeof input.filters === 'object' ? input.filters : {},
+    exclude: Array.isArray(input.exclude) ? input.exclude.filter((id) => typeof id === 'string') : [],
+    search: str(input.search),
+  };
 }
 
 /**
@@ -222,7 +241,8 @@ export function getTask(data, id) {
  * @param {{ title: string, description?: string, values?: Record<string, string> }} input
  */
 export function addTask(data, { title, description = '', values = {} }) {
-  const maxOrder = data.tasks.reduce((max, t) => Math.max(max, t.order), -1);
+  // New tasks go to the top of the list.
+  const minOrder = data.tasks.reduce((min, t) => Math.min(min, t.order), 0);
   /** @type {Task} */
   const task = {
     id: uid(),
@@ -231,7 +251,7 @@ export function addTask(data, { title, description = '', values = {} }) {
     done: false,
     completedAt: null,
     createdAt: new Date().toISOString(),
-    order: maxOrder + 1,
+    order: minOrder - 1,
     values: {},
     subtasks: [],
   };

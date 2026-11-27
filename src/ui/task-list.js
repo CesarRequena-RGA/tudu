@@ -1,9 +1,10 @@
 // Renders tasks as a list or a board, with drag and drop.
 
 import { bucketOf, formatDate } from '../dates.js';
-import { addTask, getField, getTask, moveTask, removeTask, replaceValue, setDone, valuesOf } from '../model.js';
+import { getField, getTask, moveTask, removeTask, replaceValue, setDone, valuesOf } from '../model.js';
 import { activeFilterCount, buildGroups, valueForGroup } from '../query.js';
 import { h, icon } from './dom.js';
+import { createTask } from './quick-add.js';
 
 /** Groups the user collapsed, and tasks whose subtasks are hidden (kept for the session). */
 const collapsedGroups = new Set();
@@ -68,30 +69,39 @@ function renderGroup(group, ctx, showHeader) {
         ),
       ),
     list,
+    showHeader && !collapsed && groupAddForm(group, ctx),
   );
   makeDropZone(section, group.key, ctx);
   return section;
 }
 
-function renderColumn(group, ctx) {
-  const form = h(
+/**
+ * "+ Add task" box at the end of a group or column. The new task gets that group's value,
+ * and the quick-add shortcuts work here too.
+ */
+function groupAddForm(group, ctx) {
+  const target = valueForGroup(ctx.store.data, ctx.ui.config.groupBy, group.key, ctx.today());
+  if (!target) return null; // e.g. "Overdue" can't be turned into a date
+  const id = `add-${ctx.ui.config.layout}-${group.key}`;
+  return h(
     'form',
     {
-      class: 'column-add',
+      class: 'group-add',
       onsubmit: (event) => {
         event.preventDefault();
         const input = event.currentTarget.elements.title;
-        const title = input.value.trim();
-        if (!title) return;
-        const target = valueForGroup(ctx.store.data, ctx.ui.config.groupBy, group.key, ctx.today());
-        ctx.store.update((data) => addTask(data, { title, values: target?.value ? { [target.fieldId]: target.value } : {} }));
-        document.querySelector(`.column[data-group="${CSS.escape(group.key)}"] .column-add input`)?.focus();
+        if (!input.value.trim()) return;
+        createTask(input.value, ctx, target.value ? { [target.fieldId]: target.value } : {});
+        // The list re-renders; put the cursor back in the same box to keep adding.
+        document.getElementById(id)?.focus();
       },
     },
-    h('label', { class: 'visually-hidden', for: `add-${group.key}` }, `Add task to ${group.label}`),
-    h('input', { id: `add-${group.key}`, name: 'title', placeholder: '+ Add task', autocomplete: 'off' }),
+    h('label', { class: 'visually-hidden', for: id }, `Add task to ${group.label}`),
+    h('input', { id, name: 'title', placeholder: '+ Add task', autocomplete: 'off' }),
   );
-  const canAdd = valueForGroup(ctx.store.data, ctx.ui.config.groupBy, group.key, ctx.today()) !== undefined;
+}
+
+function renderColumn(group, ctx) {
   const column = h(
     'section',
     { class: 'column', dataset: { group: group.key }, 'aria-label': group.label },
@@ -103,7 +113,7 @@ function renderColumn(group, ctx) {
       h('span', { class: 'count' }, group.tasks.length),
     ),
     h('ul', { class: 'task-list' }, group.tasks.map((t) => renderTask(t, ctx, group.key))),
-    canAdd && form,
+    groupAddForm(group, ctx),
   );
   makeDropZone(column, group.key, ctx);
   return column;
@@ -117,7 +127,6 @@ function renderTask(task, ctx, groupKey) {
   const today = ctx.today();
   const importance = getField(data, 'importance')?.options.find((o) => o.id === task.values.importance);
   const board = ui.config.layout === 'board';
-  const draggable = ui.config.sortBy === 'manual' || ui.config.groupBy !== 'none';
 
   const subDone = task.subtasks.filter((s) => s.done).length;
   const showSubs = !board && task.subtasks.length > 0 && !collapsedSubtasks.has(task.id);
@@ -128,7 +137,7 @@ function renderTask(task, ctx, groupKey) {
     {
       class: `task${task.done ? ' done' : ''}${board ? ' card' : ''}`,
       dataset: { id: task.id },
-      draggable: draggable ? 'true' : null,
+      draggable: 'true',
     },
     h(
       'div',
@@ -162,7 +171,7 @@ function renderTask(task, ctx, groupKey) {
         ),
       ),
   );
-  if (draggable) makeDraggable(li, task, groupKey, ctx);
+  makeDraggable(li, task, groupKey, ctx);
   return li;
 }
 
@@ -302,7 +311,6 @@ function makeDraggable(li, task, groupKey, ctx) {
     li.classList.remove('dragging');
     clearDropMarkers();
   });
-  if (ctx.ui.config.sortBy !== 'manual') return;
   // Dropping onto a task places the dragged one just before it.
   li.addEventListener('dragover', (event) => {
     if (!event.dataTransfer.types.includes(DRAG_TYPE)) return;
@@ -352,14 +360,12 @@ function dropTask(taskId, fromKey, groupKey, beforeId, ctx) {
       const from = valueForGroup(data, ui.config.groupBy, fromKey, today);
       replaceValue(data, task, target.fieldId, from?.value ?? null, target.value);
     }
-    if (ui.config.sortBy === 'manual') {
-      // Dropped on empty space: put it after the last task of that group.
-      const group = buildGroups(data, ui.config, today, { keepEmpty: true }).find((g) => g.key === groupKey);
-      const last = group?.tasks.filter((t) => t.id !== taskId).at(-1);
-      const ordered = [...data.tasks].sort((a, b) => a.order - b.order);
-      const after = last ? ordered[ordered.indexOf(last) + 1] : null;
-      moveTask(data, taskId, beforeId ?? (after && after.id !== taskId ? after.id : null));
-    }
+    // Dropped on empty space: put it after the last task of that group.
+    const group = buildGroups(data, ui.config, today, { keepEmpty: true }).find((g) => g.key === groupKey);
+    const last = group?.tasks.filter((t) => t.id !== taskId).at(-1);
+    const ordered = [...data.tasks].sort((a, b) => a.order - b.order);
+    const after = last ? ordered[ordered.indexOf(last) + 1] : null;
+    moveTask(data, taskId, beforeId ?? (after && after.id !== taskId ? after.id : null));
   });
 }
 

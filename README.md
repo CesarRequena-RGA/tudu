@@ -5,10 +5,11 @@ A simple, friendly to-do app that runs in your browser and saves your tasks to *
 - Tasks with descriptions and one level of subtasks
 - Built-in fields: **Project**, **Deadline**, **Owner**, **Importance**, plus your own custom fields (pick-list, date or text)
 - Pick-list values act as colored tags you add as you go. Any pick-list (except Importance) can allow **multiple values**, e.g. a task in two projects
-- Filters, search, sorting (manual drag-and-drop by default), grouping by any field
-- **List** and **Board** layouts. Dragging a card between columns changes its value
-- Built-in views (All, Today, Next 7 days, Overdue) and your own saved views
-- Completed tasks disappear (with Undo). Turn on **Completed** to see them
+- Filters (show only or hide values), search, grouping by any field, each group with its own “+ Add task”
+- New tasks go to the top; drag and drop to reorder
+- **List** and **Board** layouts with fixed-width columns. Dragging a card between columns changes its value
+- **All tasks** plus your own saved views
+- Completed tasks disappear (with Undo). Turn on **Show completed tasks** in the sidebar to see them
 - Dark mode, keyboard shortcuts, works offline, installable as an app
 
 ## Using it

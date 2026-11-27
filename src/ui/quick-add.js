@@ -120,27 +120,34 @@ export function setupQuickAdd(form, input, ctx) {
   });
 }
 
-/** @param {string} text */
-function createTask(text, ctx) {
+/**
+ * Creates a task from quick-add text. `preset` values (e.g. the group it was added in) come first;
+ * shortcuts typed in the text add to them, or replace them for single-value fields.
+ * @param {string} text @param {Record<string, string>} [preset]
+ */
+export function createTask(text, ctx, preset = {}) {
   const { store, ui } = ctx;
   const parsed = parseQuickAdd(text, ctx.today());
   if (!parsed.title) return;
   store.update((data) => {
     /** @type {Record<string, string | string[]>} */
-    const values = {};
+    const values = { ...preset };
     for (const [fieldId, labels] of [['project', parsed.projects], ['owner', parsed.owners]]) {
       const ids = labels.map((label) => ensureOption(data, fieldId, label)?.id).filter(Boolean);
       // A single-value field keeps the last one typed.
-      if (ids.length) values[fieldId] = getField(data, fieldId)?.multiple ? ids : ids[ids.length - 1];
+      if (!ids.length) continue;
+      const multiple = getField(data, fieldId)?.multiple;
+      values[fieldId] = multiple ? [...new Set([...(preset[fieldId] ? [preset[fieldId]] : []), ...ids])] : ids[ids.length - 1];
     }
     if (parsed.importance && getField(data, 'importance')?.options.some((o) => o.id === parsed.importance)) values.importance = parsed.importance;
     if (parsed.deadline) values.deadline = parsed.deadline;
     // New tasks pick up the values the current view filters on, so they don't vanish from view.
     for (const [fieldId, selected] of Object.entries(ui.config.filters)) {
       const field = getField(data, fieldId);
+      if (ui.config.exclude?.includes(fieldId)) continue;
       if (field?.type === 'select' && selected.length === 1 && !values[fieldId] && selected[0] !== NONE) values[fieldId] = selected[0];
     }
-    if (ui.config.filters.deadline?.includes('today') && !values.deadline) values.deadline = ctx.today();
+    if (ui.config.filters.deadline?.includes('today') && !ui.config.exclude?.includes('deadline') && !values.deadline) values.deadline = ctx.today();
     addTask(data, { title: parsed.title, values });
   });
 }

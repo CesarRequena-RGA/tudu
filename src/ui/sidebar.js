@@ -48,11 +48,18 @@ export function renderSidebar(el, ctx) {
       h('h2', { class: 'nav-heading' }, 'My views'),
       store.data.views.length
         ? h('ul', { class: 'nav' }, store.data.views.map((v) => viewLink(v, 'view', true)))
-        : h('p', { class: 'muted small' }, 'Set filters, grouping or sorting, then “Save view”.'),
+        : h('p', { class: 'muted small' }, 'Set filters, grouping or layout, then “Save view”.'),
     ),
     h(
       'div',
       { class: 'sidebar-footer' },
+      h(
+        'label',
+        { class: 'switch sidebar-switch' },
+        h('input', { type: 'checkbox', role: 'switch', checked: ui.config.showCompleted, onchange: (e) => ctx.setConfig({ showCompleted: e.target.checked }) }),
+        h('span', { class: 'switch-track', 'aria-hidden': 'true' }),
+        h('span', null, 'Show completed tasks'),
+      ),
       h('button', { type: 'button', class: 'nav-link', onclick: () => ctx.openFields() }, icon('sliders'), h('span', { class: 'nav-label' }, 'Fields & tags')),
       storageBlock(ctx),
     ),

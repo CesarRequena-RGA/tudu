@@ -59,6 +59,8 @@ body {
   height: 100%;
 }
 body {
+  /* The app scrolls inside .main and .sidebar; the page itself never does. */
+  overflow: hidden;
   background: var(--bg);
   color: var(--text);
   font: 14px/1.45 var(--font);
@@ -222,16 +224,36 @@ textarea:focus {
   flex-direction: column;
   gap: 12px;
   min-width: 0;
-  padding: 20px clamp(16px, 4vw, 48px) 48px;
+  padding: 0 clamp(16px, 4vw, 48px) 48px;
   overflow-y: auto;
 }
+/* Everything down to "Add a task" stays put; only the tasks scroll underneath. */
+.main-top {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px 0 16px;
+  background: var(--bg);
+  transition: box-shadow 0.15s;
+}
+.main.scrolled .main-top {
+  box-shadow: 0 10px 12px -12px rgb(0 0 0 / 0.35);
+}
 .main > * {
+  /* Don't let the board shrink into its own scroll box: the main area does the scrolling. */
+  flex-shrink: 0;
   width: 100%;
   max-width: 860px;
   margin-inline: auto;
 }
 .main:has(.board) > * {
   max-width: none;
+}
+#tasks {
+  padding-top: 8px;
 }
 .menu-btn,
 .scrim {
@@ -694,7 +716,6 @@ kbd {
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 8px;
-  margin-bottom: 20px;
 }
 .quick-add-field {
   position: relative;
@@ -1270,6 +1291,10 @@ dialog::backdrop {
   }
   .view-header {
     padding: 12px;
+  }
+  /* On a phone the fixed area would take most of the screen, so it scrolls normally there. */
+  .main-top {
+    position: static;
   }
   .sidebar {
     position: fixed;

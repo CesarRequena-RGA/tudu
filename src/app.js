@@ -196,6 +196,10 @@ store.subscribe((reason) => {
   refreshTaskPanel($('task-dialog'), ctx);
 });
 
+// Shadow under the fixed top area once the tasks start scrolling beneath it.
+const main = /** @type {HTMLElement} */ (document.querySelector('.main'));
+main.addEventListener('scroll', () => main.classList.toggle('scrolled', main.scrollTop > 0), { passive: true });
+
 // Write immediately when the tab is hidden or closed.
 document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && store.flush());
 window.addEventListener('pagehide', () => store.flush());

@@ -3,6 +3,7 @@
   color-scheme: light dark;
   --bg: #ffffff;
   --bg-side: #fcfaf8;
+  --bg-panel: #f6f4f1;
   --bg-hover: #f2efed;
   --bg-active: #ffefe5;
   --bg-input: #ffffff;
@@ -27,6 +28,7 @@
   :root {
     --bg: #1e1e1e;
     --bg-side: #262626;
+    --bg-panel: #272727;
     --bg-hover: #2f2f2f;
     --bg-active: #3a2a27;
     --bg-input: #282828;
@@ -493,15 +495,22 @@ textarea:focus {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+/* Title, views and filters share one tinted panel, set apart from the tasks below. */
+.view-header {
+  padding: 16px 20px 18px;
+  border-radius: 12px;
+  background: var(--bg-panel);
+}
+.view-header .search input,
+.view-header .chip-btn:not(.active) {
+  background: var(--bg);
+}
 .toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin-top: 12px;
-  padding-bottom: 20px;
-  margin-bottom: 8px;
-  border-bottom: 1px solid var(--border);
+  margin-top: 14px;
 }
 .search {
   position: relative;
@@ -684,6 +693,8 @@ kbd {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  margin-top: 8px;
+  margin-bottom: 20px;
 }
 .quick-add-field {
   position: relative;
@@ -1256,6 +1267,9 @@ dialog::backdrop {
 @media (max-width: 800px) {
   .app {
     grid-template-columns: 1fr;
+  }
+  .view-header {
+    padding: 12px;
   }
   .sidebar {
     position: fixed;

@@ -179,20 +179,6 @@ textarea:focus {
   outline: none;
   border-color: var(--text-muted);
 }
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 12px;
-  color: var(--text-muted);
-}
-.chip::before {
-  content: '';
-  width: 8px;
-  height: 8px;
-  border-radius: 2px;
-  background: var(--chip);
-}
 .dot {
   display: inline-block;
   width: 10px;
@@ -688,6 +674,39 @@ textarea:focus {
 }
 .meta-btn:hover {
   color: var(--text);
+}
+.tag-project .tag-hash {
+  color: var(--chip);
+  font-weight: 700;
+  font-size: 13px;
+}
+.avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--chip);
+  color: #fff;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.tag-importance .icon {
+  color: var(--chip);
+  fill: var(--chip);
+}
+.tag-custom {
+  padding: 0 8px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--chip, var(--text-muted)) 16%, transparent);
+  color: var(--text);
+}
+.tag-field {
+  color: var(--text-muted);
+}
+.tag-field::after {
+  content: ' ·';
 }
 .date-overdue {
   color: var(--date-overdue);

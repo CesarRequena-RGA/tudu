@@ -57,6 +57,7 @@ const ICONS = {
   download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
   upload: 'M12 20V9M7 14l5-5 5 5M5 4h14',
   note: 'M5 5h14M5 10h14M5 15h9',
+  flag: 'M5 21V4M5 4h11l-2 4 2 4H5',
 };
 
 /** Inline SVG icon (decorative: hidden from screen readers). @param {keyof typeof ICONS} name */
@@ -71,9 +72,4 @@ export function icon(name, size = 18) {
   path.setAttribute('d', ICONS[name] ?? '');
   svg.append(path);
   return svg;
-}
-
-/** A colored chip for a pick-list value. @param {{ label: string, color: string }} option */
-export function chip(option, extra = '') {
-  return h('span', { class: `chip ${extra}`, style: { '--chip': option.color } }, option.label);
 }

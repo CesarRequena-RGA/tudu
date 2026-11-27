@@ -3,7 +3,7 @@
 import { bucketOf, formatDate } from '../dates.js';
 import { addTask, getField, getTask, moveTask, removeTask, setDone, setValue } from '../model.js';
 import { activeFilterCount, buildGroups, valueForGroup } from '../query.js';
-import { chip, h, icon } from './dom.js';
+import { h, icon } from './dom.js';
 
 /** Groups the user collapsed, and tasks whose subtasks are hidden (kept for the session). */
 const collapsedGroups = new Set();
@@ -169,7 +169,15 @@ function renderTask(task, ctx, groupKey) {
 function renderMeta(task, ctx, today, subDone) {
   const data = ctx.store.data;
   const groupBy = ctx.ui.config.groupBy;
-  const parts = [];
+  // Built-in fields first in a fixed order, then custom fields as they're defined.
+  const order = ['deadline', 'project', 'owner', 'importance'];
+  const fields = [...data.fields].sort((a, b) => rankOf(order, a.id) - rankOf(order, b.id));
+
+  const parts = fields
+    // The grouped-by field is already shown in the group header.
+    .filter((field) => task.values[field.id] && !(field.id === groupBy && field.type === 'select'))
+    .map((field) => fieldTag(field, task.values[field.id], today))
+    .filter(Boolean);
 
   if (task.subtasks.length) {
     parts.push(
@@ -189,22 +197,51 @@ function renderMeta(task, ctx, today, subDone) {
       ),
     );
   }
-  for (const field of data.fields) {
-    const value = task.values[field.id];
-    if (!value || field.id === 'importance' || (field.id === groupBy && field.type === 'select')) continue;
-    if (field.type === 'date') {
-      const bucket = bucketOf(value, today);
-      parts.push(
-        h('span', { class: `meta-item date date-${bucket}`, title: field.name }, icon('calendar', 14), formatDate(value, today)),
-      );
-    } else if (field.type === 'select') {
-      const option = field.options.find((o) => o.id === value);
-      if (option) parts.push(chip(option));
-    } else {
-      parts.push(h('span', { class: 'meta-item', title: field.name }, `${field.name}: ${value}`));
-    }
-  }
   return parts.length ? h('div', { class: 'task-meta' }, parts) : null;
+}
+
+const rankOf = (order, id) => (order.includes(id) ? order.indexOf(id) : order.length);
+
+/**
+ * One value, styled by which field it belongs to so each is recognizable at a glance.
+ * @param {import('../model.js').Field} field @param {string} value @param {string} today
+ */
+function fieldTag(field, value, today) {
+  if (field.type === 'date') {
+    return h(
+      'span',
+      { class: `meta-item date date-${bucketOf(value, today)}`, title: `${field.name}: ${value}` },
+      icon('calendar', 14),
+      formatDate(value, today),
+    );
+  }
+  if (field.type === 'text') {
+    return h('span', { class: 'meta-item tag-custom', title: field.name }, h('span', { class: 'tag-field' }, field.name), value);
+  }
+  const option = field.options.find((o) => o.id === value);
+  if (!option) return null;
+  const style = { '--chip': option.color };
+  const title = `${field.name}: ${option.label}`;
+
+  if (field.id === 'project') {
+    return h('span', { class: 'meta-item tag-project', style, title }, srLabel(field), h('span', { class: 'tag-hash', 'aria-hidden': 'true' }, '#'), option.label);
+  }
+  if (field.id === 'owner') {
+    return h('span', { class: 'meta-item tag-owner', style, title }, srLabel(field), h('span', { class: 'avatar', 'aria-hidden': 'true' }, initials(option.label)), option.label);
+  }
+  if (field.id === 'importance') {
+    return h('span', { class: 'meta-item tag-importance', style, title }, srLabel(field), icon('flag', 14), option.label);
+  }
+  return h('span', { class: 'meta-item tag-custom', style, title }, h('span', { class: 'tag-field' }, field.name), option.label);
+}
+
+/** Field name for screen readers, where the icon alone carries the meaning. */
+const srLabel = (field) => h('span', { class: 'visually-hidden' }, `${field.name}: `);
+
+/** "Ana María" → "AM", "cesar" → "C". @param {string} name */
+function initials(name) {
+  const words = name.trim().split(/[\s_]+/).filter(Boolean);
+  return words.slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '?';
 }
 
 function checkbox(checked, label, color, onToggle, small = false) {

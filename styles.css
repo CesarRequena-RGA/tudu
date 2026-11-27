@@ -534,9 +534,56 @@ textarea:focus {
   flex-wrap: wrap;
   gap: 8px;
 }
-.quick-add input {
+.quick-add-field {
+  position: relative;
   flex: 1;
+}
+.quick-add input {
+  width: 100%;
   padding: 9px 12px;
+}
+.suggestions {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 5;
+  min-width: 240px;
+  max-width: 100%;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  box-shadow: var(--shadow);
+}
+.suggestion {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.suggestion[aria-selected='true'] {
+  background: var(--bg-hover);
+}
+.suggestion.create .suggestion-label {
+  color: var(--accent);
+  font-weight: 500;
+}
+.suggestion-label {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.suggestion-hint,
+.sigil {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.sigil {
+  width: 10px;
+  text-align: center;
 }
 .quick-add .hint {
   flex-basis: 100%;

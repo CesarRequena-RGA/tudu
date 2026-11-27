@@ -34,6 +34,8 @@ Call Ana #ClientX @Cesar !high ^friday
 | `!word` | Importance | `!high` `!medium` `!low`, or `!1` `!2` `!3` |
 | `^word` | Deadline | `^today` `^tomorrow` `^mon` `^2026-12-24` |
 
+While you type a shortcut, a list of suggestions appears (your existing projects and owners, importance levels, upcoming days). Use ↑↓ and Enter/Tab to pick one, or keep typing to create a new value.
+
 Keyboard: `q` add a task · `/` search · `Esc` close.
 
 ## Where your data lives
@@ -70,10 +72,11 @@ src/
   query.js            Filtering, sorting, grouping (pure)
   dates.js            Date helpers and deadline buckets (pure)
   quickadd.js         Quick-add parser (pure)
+  autocomplete.js     Shortcut suggestions (pure)
   storage.js          Folder (File System Access API), localStorage, export/import
   store.js            State, change notifications, debounced saving
   app.js              Wiring, keyboard shortcuts
-  ui/                 Rendering: sidebar, toolbar/filters, task list/board, task panel, fields dialog
+  ui/                 Rendering: sidebar, toolbar/filters, quick add, task list/board, task panel, fields dialog
 tests/                Unit tests for the pure modules
 ```
 

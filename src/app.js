@@ -1,12 +1,12 @@
 // Entry point: wires the store, the view state and the UI together.
 
 import { todayISO } from './dates.js';
-import { addTask, addView, defaultViewConfig, ensureOption, getField } from './model.js';
+import { addView, defaultViewConfig } from './model.js';
 import { BUILTIN_VIEWS } from './query.js';
-import { parseQuickAdd } from './quickadd.js';
 import { createStore } from './store.js';
 import { icon } from './ui/dom.js';
 import { openFieldsDialog } from './ui/fields-dialog.js';
+import { setupQuickAdd } from './ui/quick-add.js';
 import { renderBanner, renderSidebar } from './ui/sidebar.js';
 import { openTaskPanel, refreshTaskPanel } from './ui/task-panel.js';
 import { renderTasks } from './ui/task-list.js';
@@ -124,28 +124,7 @@ function toast(message, action) {
 
 // ---- Quick add -------------------------------------------------------------
 
-$('quick-add').addEventListener('submit', (event) => {
-  event.preventDefault();
-  const input = /** @type {HTMLInputElement} */ ($('quick-add-input'));
-  const parsed = parseQuickAdd(input.value, ctx.today());
-  if (!parsed.title) return;
-  store.update((data) => {
-    /** @type {Record<string, string>} */
-    const values = {};
-    if (parsed.project) values.project = ensureOption(data, 'project', parsed.project)?.id ?? '';
-    if (parsed.owner) values.owner = ensureOption(data, 'owner', parsed.owner)?.id ?? '';
-    if (parsed.importance && getField(data, 'importance')?.options.some((o) => o.id === parsed.importance)) values.importance = parsed.importance;
-    if (parsed.deadline) values.deadline = parsed.deadline;
-    // New tasks pick up the values the current view filters on, so they don't vanish from view.
-    for (const [fieldId, selected] of Object.entries(ui.config.filters)) {
-      const field = getField(data, fieldId);
-      if (field?.type === 'select' && selected.length === 1 && !values[fieldId] && selected[0] !== '__none__') values[fieldId] = selected[0];
-    }
-    if (ui.config.filters.deadline?.includes('today') && !values.deadline) values.deadline = ctx.today();
-    addTask(data, { title: parsed.title, values });
-  });
-  input.value = '';
-});
+setupQuickAdd(/** @type {HTMLFormElement} */ ($('quick-add')), /** @type {HTMLInputElement} */ ($('quick-add-input')), ctx);
 
 // ---- Search ----------------------------------------------------------------
 

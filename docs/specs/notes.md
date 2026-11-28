@@ -47,7 +47,7 @@ damaging a file another app owns. Recovery is the user's folder backups (Time Ma
 
 7. Typing `Kickoff #ClientX @Ana` in quick add and pressing Enter creates a note titled "Kickoff"
    with Project ClientX and Owner Ana, and opens it with the cursor in the body.
-7a. Clicking the empty "New note…" box (or the New note button, or pressing `n`) starts a note
+7a. Clicking the empty "New note…" box (or pressing `n`) starts a note
    titled with the current date and time (`2026-11-28 14:05`), opens it at the top of the list
    and puts the cursor in the body. The title can be changed like any other.
 7b. A note started that way isn't saved until something is written or set; folded while still

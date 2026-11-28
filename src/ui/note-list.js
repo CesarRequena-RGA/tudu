@@ -39,7 +39,7 @@ export function renderNotes(el, ctx) {
         'div',
         { class: 'empty' },
         h('p', { class: 'empty-title' }, filtered ? 'No notes match' : 'No notes yet'),
-        h('p', { class: 'muted' }, filtered ? 'Try removing a filter or changing the search.' : 'Click “New note” above (or press n) and start writing.'),
+        h('p', { class: 'muted' }, filtered ? 'Try removing a filter or changing the search.' : 'Click the box above (or press n) and start writing.'),
       ),
     );
     return;

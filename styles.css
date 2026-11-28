@@ -1287,7 +1287,7 @@ dialog::backdrop {
 }
 .field-row {
   display: grid;
-  grid-template-columns: 110px 1fr;
+  grid-template-columns: 110px minmax(0, 1fr);
   align-items: center;
   gap: 8px;
 }
@@ -1326,6 +1326,10 @@ dialog::backdrop {
   display: flex;
   align-items: center;
   gap: 6px;
+}
+.date-control input {
+  flex: 1;
+  min-width: 0;
 }
 .panel-subtasks h3 {
   display: flex;
@@ -1984,7 +1988,7 @@ body[data-side='notes'] .sidebar-switch {
   flex-wrap: wrap;
   align-items: center;
   gap: 2px;
-  margin: 0 -4px 8px;
+  margin: 0 0 8px;
   padding: 4px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -2035,19 +2039,16 @@ body[data-side='notes'] .sidebar-switch {
 }
 .note-body {
   min-height: 320px;
-  padding: 4px 6px 24px;
+  padding: 4px 0 24px;
   font-size: 15px;
   line-height: 1.6;
   outline: none;
   overflow-wrap: anywhere;
 }
-/* The text area itself has no border, so focus is shown around it. */
+/* Like a document: the blinking caret shows where focus is, without a box around the whole text
+   (an accent-colored box read as an error). */
 .note-body:focus-visible {
   outline: none;
-}
-.note-editor-host:focus-within {
-  border-radius: 6px;
-  box-shadow: 0 0 0 2px var(--accent);
 }
 .note-drawer .panel-title:focus-visible {
   outline: 2px solid var(--accent) !important;

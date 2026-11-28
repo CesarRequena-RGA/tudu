@@ -6,6 +6,7 @@ import { BUILTIN_VIEWS } from './query.js';
 import { createStore } from './store.js';
 import { fill, icon } from './ui/dom.js';
 import { openFieldsDialog } from './ui/fields-dialog.js';
+import { setupDrag } from './ui/drag.js';
 import { setupQuickAdd } from './ui/quick-add.js';
 import { renderBanner, renderSidebar } from './ui/sidebar.js';
 import { openTaskPanel, refreshTaskPanel } from './ui/task-panel.js';
@@ -138,6 +139,8 @@ function toast(message, action) {
 // ---- Quick add -------------------------------------------------------------
 
 setupQuickAdd(/** @type {HTMLFormElement} */ ($('quick-add')), /** @type {HTMLInputElement} */ ($('quick-add-input')), ctx);
+
+setupDrag($('tasks'), ctx);
 
 // ---- Search ----------------------------------------------------------------
 

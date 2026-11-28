@@ -2,11 +2,11 @@
 // Network first, so a new deploy is picked up on the next load when online.
 // Your tasks are never cached here; they live in your folder / browser storage.
 
-const CACHE = 'simple-todo-v11';
+const CACHE = 'simple-todo-v12';
 const SHELL = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
   'src/app.js', 'src/autocomplete.js', 'src/dates.js', 'src/model.js', 'src/query.js', 'src/quickadd.js', 'src/storage.js', 'src/store.js',
-  'src/ui/dom.js', 'src/ui/fields-dialog.js', 'src/ui/quick-add.js', 'src/ui/sidebar.js', 'src/ui/task-list.js', 'src/ui/task-panel.js', 'src/ui/toolbar.js',
+  'src/ui/dom.js', 'src/ui/drag.js', 'src/ui/fields-dialog.js', 'src/ui/quick-add.js', 'src/ui/sidebar.js', 'src/ui/task-list.js', 'src/ui/task-panel.js', 'src/ui/toolbar.js',
 ];
 
 self.addEventListener('install', (event) => {

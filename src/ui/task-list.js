@@ -1,7 +1,7 @@
 // Renders tasks as a list or a board, with drag and drop.
 
 import { bucketOf, formatDate } from '../dates.js';
-import { getField, getTask, moveTask, removeTask, replaceValue, setDone, setValue, valuesOf } from '../model.js';
+import { getField, removeTask, setDone, setValue, valuesOf } from '../model.js';
 import { activeFilterCount, buildGroups, valueForGroup } from '../query.js';
 import { fill, h, icon } from './dom.js';
 import { createTask } from './quick-add.js';
@@ -46,7 +46,7 @@ function renderGroup(group, ctx, showHeader) {
   const list = h('ul', { class: 'task-list' }, collapsed ? [] : group.tasks.map((t) => renderTask(t, ctx, group.key)));
   const section = h(
     'section',
-    { class: 'group', dataset: { group: group.key } },
+    { class: 'group', dataset: { group: group.key }, 'aria-label': showHeader ? group.label : null },
     showHeader &&
       h(
         'h2',
@@ -71,7 +71,6 @@ function renderGroup(group, ctx, showHeader) {
     list,
     showHeader && !collapsed && groupAddForm(group, ctx),
   );
-  makeDropZone(section, group.key, ctx);
   return section;
 }
 
@@ -115,7 +114,6 @@ function renderColumn(group, ctx) {
     h('ul', { class: 'task-list' }, group.tasks.map((t) => renderTask(t, ctx, group.key))),
     groupAddForm(group, ctx),
   );
-  makeDropZone(column, group.key, ctx);
   return column;
 }
 
@@ -137,11 +135,20 @@ function renderTask(task, ctx, groupKey) {
     {
       class: `task${task.done ? ' done' : ''}${board ? ' card' : ''}`,
       dataset: { id: task.id },
-      draggable: 'true',
     },
     h(
       'div',
       { class: 'task-row' },
+      h(
+        'button',
+        {
+          type: 'button',
+          class: 'drag-handle',
+          'aria-label': `Move “${task.title}”. Use arrow keys: up and down to reorder, left and right to change group.`,
+          title: 'Drag to move',
+        },
+        icon('grip', 16),
+      ),
       checkbox(task.done, task.title, importance?.color, () => completeTask(task, li, ctx)),
       h(
         'div',
@@ -173,7 +180,6 @@ function renderTask(task, ctx, groupKey) {
         ),
       ),
   );
-  makeDraggable(li, task, groupKey, ctx);
   return li;
 }
 
@@ -318,84 +324,4 @@ function deleteTask(task, ctx) {
   const copy = structuredClone(task);
   ctx.store.update((data) => removeTask(data, task.id));
   ctx.toast('Task deleted', { label: 'Undo', onClick: () => ctx.store.update((data) => data.tasks.push(copy)) });
-}
-
-// ---- Drag and drop -----------------------------------------------------------
-
-const DRAG_TYPE = 'application/x-simple-todo-task';
-const FROM_TYPE = 'application/x-simple-todo-from-group';
-
-function makeDraggable(li, task, groupKey, ctx) {
-  li.addEventListener('dragstart', (event) => {
-    if (event.target !== li) return;
-    event.dataTransfer.setData(DRAG_TYPE, task.id);
-    // The group it came from matters when a task is in several groups (multiple values).
-    event.dataTransfer.setData(FROM_TYPE, groupKey);
-    event.dataTransfer.effectAllowed = 'move';
-    requestAnimationFrame(() => li.classList.add('dragging'));
-  });
-  li.addEventListener('dragend', () => {
-    li.classList.remove('dragging');
-    clearDropMarkers();
-  });
-  // Dropping onto a task places the dragged one just before it.
-  li.addEventListener('dragover', (event) => {
-    if (!event.dataTransfer.types.includes(DRAG_TYPE)) return;
-    event.preventDefault();
-    clearDropMarkers();
-    li.classList.add('drop-before');
-  });
-  li.addEventListener('drop', (event) => {
-    const id = event.dataTransfer.getData(DRAG_TYPE);
-    if (!id) return;
-    event.preventDefault();
-    event.stopPropagation();
-    clearDropMarkers();
-    dropTask(id, event.dataTransfer.getData(FROM_TYPE), groupKey, task.id, ctx);
-  });
-}
-
-function makeDropZone(container, groupKey, ctx) {
-  container.addEventListener('dragover', (event) => {
-    if (!event.dataTransfer.types.includes(DRAG_TYPE)) return;
-    event.preventDefault();
-    if (event.target === container || !event.target.closest('.task')) {
-      clearDropMarkers();
-      container.classList.add('drop-target');
-    }
-  });
-  container.addEventListener('dragleave', (event) => {
-    if (!container.contains(/** @type {Node} */ (event.relatedTarget))) container.classList.remove('drop-target');
-  });
-  container.addEventListener('drop', (event) => {
-    const id = event.dataTransfer.getData(DRAG_TYPE);
-    if (!id) return;
-    event.preventDefault();
-    clearDropMarkers();
-    dropTask(id, event.dataTransfer.getData(FROM_TYPE), groupKey, null, ctx);
-  });
-}
-
-function dropTask(taskId, fromKey, groupKey, beforeId, ctx) {
-  const { ui } = ctx;
-  const today = ctx.today();
-  ctx.store.update((data) => {
-    const task = getTask(data, taskId);
-    if (!task) return;
-    const target = valueForGroup(data, ui.config.groupBy, groupKey, today);
-    if (target && fromKey !== groupKey) {
-      const from = valueForGroup(data, ui.config.groupBy, fromKey, today);
-      replaceValue(data, task, target.fieldId, from?.value ?? null, target.value);
-    }
-    // Dropped on empty space: put it after the last task of that group.
-    const group = buildGroups(data, ui.config, today, { keepEmpty: true }).find((g) => g.key === groupKey);
-    const last = group?.tasks.filter((t) => t.id !== taskId).at(-1);
-    const ordered = [...data.tasks].sort((a, b) => a.order - b.order);
-    const after = last ? ordered[ordered.indexOf(last) + 1] : null;
-    moveTask(data, taskId, beforeId ?? (after && after.id !== taskId ? after.id : null));
-  });
-}
-
-function clearDropMarkers() {
-  document.querySelectorAll('.drop-before, .drop-target').forEach((el) => el.classList.remove('drop-before', 'drop-target'));
 }

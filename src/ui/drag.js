@@ -1,0 +1,267 @@
+// Drag to reorder tasks, built on pointer events (mouse, pen and touch) instead of the native
+// HTML drag API, so it can show a lifted card, open a live gap that other tasks animate around,
+// auto-scroll under the fixed header, and be cancelled with Esc.
+// Keyboard: on a task's ⋮⋮ handle, ↑/↓ move it, ←/→ move it to the previous/next group.
+
+import { applyMove, valueForGroup } from '../query.js';
+
+const START_DISTANCE = 6; // px the pointer must move before a press becomes a drag
+const EDGE = 64; // px from an edge where auto-scroll kicks in
+const MAX_SCROLL_SPEED = 18; // px per frame
+const ANIMATION = { duration: 180, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' };
+
+/** Elements a press shouldn't start a drag from (they have their own click behavior). */
+const NO_DRAG = 'button:not(.task-title):not(.drag-handle), input, textarea, select, a, .subtasks';
+
+/**
+ * @param {HTMLElement} root the #tasks container (it persists across renders)
+ */
+export function setupDrag(root, ctx) {
+  /** Pending press, before it has moved far enough to count as a drag. */
+  let press = null;
+  /** Active drag state. */
+  let drag = null;
+
+  root.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0 || drag) return;
+    const target = /** @type {HTMLElement} */ (event.target);
+    const li = /** @type {HTMLElement | null} */ (target.closest('.task'));
+    if (!li || !root.contains(li)) return;
+    const onHandle = Boolean(target.closest('.drag-handle'));
+    // Touch drags only from the handle, so swiping the list still scrolls it.
+    if (event.pointerType === 'touch' && !onHandle) return;
+    if (!onHandle && target.closest(NO_DRAG)) return;
+    press = { li, x: event.clientX, y: event.clientY, pointerId: event.pointerId };
+  });
+
+  window.addEventListener('pointermove', (event) => {
+    if (press && event.pointerId === press.pointerId && !drag) {
+      if (Math.hypot(event.clientX - press.x, event.clientY - press.y) < START_DISTANCE) return;
+      start(press, event);
+      press = null;
+    }
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    event.preventDefault();
+    drag.x = event.clientX;
+    drag.y = event.clientY;
+    moveGhost();
+    updateTarget();
+  });
+
+  window.addEventListener('pointerup', (event) => {
+    press = null;
+    if (drag && event.pointerId === drag.pointerId) finish(true);
+  });
+  window.addEventListener('pointercancel', () => {
+    press = null;
+    if (drag) finish(false);
+  });
+  window.addEventListener('keydown', (event) => {
+    if (drag && event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      finish(false);
+    }
+  }, true);
+
+  // ---- Keyboard moves on the ⋮⋮ handle ----------------------------------------
+  root.addEventListener('keydown', (event) => {
+    const handle = /** @type {HTMLElement} */ (event.target).closest?.('.drag-handle');
+    if (!handle || !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+    event.preventDefault();
+    keyboardMove(/** @type {HTMLElement} */ (handle.closest('.task')), event.key);
+  });
+
+  // ---- Pointer drag -------------------------------------------------------------
+
+  function start(p, event) {
+    const { li } = p;
+    const rect = li.getBoundingClientRect();
+    const group = /** @type {HTMLElement} */ (li.closest('[data-group]'));
+    const ghost = /** @type {HTMLElement} */ (li.cloneNode(true));
+    ghost.classList.add('drag-ghost');
+    ghost.removeAttribute('id');
+    ghost.setAttribute('aria-hidden', 'true');
+    Object.assign(ghost.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` });
+    document.body.append(ghost);
+
+    li.classList.add('drag-placeholder');
+    document.body.classList.add('is-dragging');
+    // A drag ends with a click on whatever is under the pointer; swallow it.
+    window.addEventListener('click', swallowClick, { capture: true, once: true });
+
+    drag = {
+      li,
+      ghost,
+      pointerId: p.pointerId,
+      taskId: li.dataset.id,
+      fromKey: group?.dataset.group ?? 'all',
+      origin: { parent: li.parentElement, next: li.nextElementSibling },
+      startRect: rect,
+      grabX: p.x - rect.left,
+      grabY: p.y - rect.top,
+      x: event.clientX,
+      y: event.clientY,
+      raf: requestAnimationFrame(autoScroll),
+    };
+    moveGhost();
+  }
+
+  function moveGhost() {
+    const { ghost, startRect, x, y, grabX, grabY } = drag;
+    ghost.style.transform = `translate(${x - grabX - startRect.left}px, ${y - grabY - startRect.top}px) rotate(1.2deg) scale(1.02)`;
+  }
+
+  /** Moves the gap to where the task would land under the pointer. */
+  function updateTarget() {
+    const { li, x, y } = drag;
+    const under = document.elementFromPoint(x, y);
+    const group = /** @type {HTMLElement | null} */ (under?.closest('[data-group]'));
+    if (!group || !root.contains(group)) return;
+    const list = group.querySelector(':scope > .task-list');
+    if (!list) return;
+    // Groups that can't take a value (like "Overdue") only accept reordering inside themselves.
+    const toKey = group.dataset.group;
+    if (toKey !== drag.fromKey && !valueForGroup(ctx.store.data, ctx.ui.config.groupBy, toKey, ctx.today())) return;
+
+    const items = [...list.children].filter((el) => el !== li && el.classList.contains('task'));
+    const next = items.find((el) => {
+      const r = el.getBoundingClientRect();
+      return y < r.top + r.height / 2;
+    }) ?? null;
+    if (li.parentElement === list && li.nextElementSibling === next) return;
+    animateLayout(() => list.insertBefore(li, next));
+  }
+
+  /** FLIP: let tasks glide to their new positions instead of jumping. */
+  function animateLayout(mutate) {
+    const items = [...root.querySelectorAll('.task')];
+    const before = new Map(items.map((el) => [el, el.getBoundingClientRect()]));
+    mutate();
+    for (const el of items) {
+      const a = before.get(el);
+      const b = el.getBoundingClientRect();
+      const dx = a.left - b.left;
+      const dy = a.top - b.top;
+      if (dx || dy) el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], ANIMATION);
+    }
+  }
+
+  /** Scrolls the task area (and the board sideways) when dragging near an edge. */
+  function autoScroll() {
+    if (!drag) return;
+    const main = /** @type {HTMLElement} */ (document.querySelector('.main'));
+    const mainRect = main.getBoundingClientRect();
+    // The fixed header covers the top of the scroll area, so the "top edge" is its bottom.
+    const header = document.getElementById('main-top')?.getBoundingClientRect();
+    const top = Math.max(mainRect.top, header?.bottom ?? mainRect.top);
+    const speed = (distance) => Math.min(MAX_SCROLL_SPEED, Math.ceil(distance / 3));
+    let scrolled = false;
+
+    if (drag.y < top + EDGE && main.scrollTop > 0) {
+      main.scrollTop -= speed(top + EDGE - drag.y);
+      scrolled = true;
+    } else if (drag.y > mainRect.bottom - EDGE) {
+      main.scrollTop += speed(drag.y - (mainRect.bottom - EDGE));
+      scrolled = true;
+    }
+    const board = root.classList.contains('board') ? root : null;
+    if (board) {
+      const r = board.getBoundingClientRect();
+      if (drag.x < r.left + EDGE) board.scrollLeft -= speed(r.left + EDGE - drag.x);
+      else if (drag.x > r.right - EDGE) board.scrollLeft += speed(drag.x - (r.right - EDGE));
+      scrolled ||= drag.x < r.left + EDGE || drag.x > r.right - EDGE;
+    }
+    if (scrolled) updateTarget();
+    drag.raf = requestAnimationFrame(autoScroll);
+  }
+
+  /** Drops (commit) or cancels: the card glides into the gap, then the data updates. */
+  function finish(commit) {
+    const d = drag;
+    drag = null;
+    cancelAnimationFrame(d.raf);
+    if (!commit) {
+      // Put the gap back where the task started.
+      animateLayout(() => d.origin.parent.insertBefore(d.li, d.origin.next));
+    }
+    const target = d.li.getBoundingClientRect();
+    d.ghost.style.transition = `transform ${ANIMATION.duration}ms ${ANIMATION.easing}`;
+    d.ghost.style.transform = `translate(${target.left - d.startRect.left}px, ${target.top - d.startRect.top}px)`;
+
+    const toKey = /** @type {HTMLElement | null} */ (d.li.closest('[data-group]'))?.dataset.group ?? d.fromKey;
+    const next = /** @type {HTMLElement | null} */ (d.li.nextElementSibling);
+    const beforeId = next?.classList.contains('task') ? (next.dataset.id ?? null) : null;
+    const moved = commit && !(d.li.parentElement === d.origin.parent && d.li.nextElementSibling === d.origin.next);
+
+    setTimeout(() => {
+      d.ghost.remove();
+      d.li.classList.remove('drag-placeholder');
+      document.body.classList.remove('is-dragging');
+      // If no click followed (e.g. pointer released outside the window), stop swallowing.
+      setTimeout(() => window.removeEventListener('click', swallowClick, { capture: true }), 0);
+      if (moved) move(d.taskId, d.fromKey, toKey, beforeId);
+    }, ANIMATION.duration);
+  }
+
+  // ---- Shared ----------------------------------------------------------------------
+
+  function move(taskId, fromKey, toKey, beforeId) {
+    let ok = false;
+    ctx.store.update((data) => {
+      ok = applyMove(data, ctx.ui.config, ctx.today(), { taskId, fromKey, toKey, beforeId });
+    });
+    return ok;
+  }
+
+  function keyboardMove(li, key) {
+    const group = /** @type {HTMLElement} */ (li.closest('[data-group]'));
+    const groups = [...root.querySelectorAll('[data-group]')];
+    const index = groups.indexOf(group);
+    const items = (g) => [...g.querySelectorAll(':scope > .task-list > .task')];
+    const siblings = items(group);
+    const position = siblings.indexOf(li);
+    const fromKey = group.dataset.group;
+    const taskId = li.dataset.id;
+    let toGroup = group;
+    let beforeId = null;
+
+    if (key === 'ArrowUp') {
+      if (position > 0) beforeId = siblings[position - 1].dataset.id;
+      else toGroup = groups[index - 1]; // end of the previous group
+    } else if (key === 'ArrowDown') {
+      if (position < siblings.length - 1) beforeId = siblings[position + 2]?.dataset.id ?? null;
+      else {
+        toGroup = groups[index + 1];
+        beforeId = toGroup ? (items(toGroup)[0]?.dataset.id ?? null) : null;
+      }
+    } else {
+      toGroup = groups[index + (key === 'ArrowLeft' ? -1 : 1)];
+      beforeId = toGroup ? (items(toGroup)[position]?.dataset.id ?? null) : null;
+    }
+    if (!toGroup) return announce('Can’t move further');
+    const toKey = toGroup.dataset.group;
+    if (!move(taskId, fromKey, toKey, beforeId)) return announce('Can’t move there');
+
+    // The list re-rendered: find the task in its new place, keep focus on its handle, and say where it is.
+    const moved = root.querySelector(`[data-group="${CSS.escape(toKey)}"] .task[data-id="${CSS.escape(taskId)}"]`);
+    /** @type {HTMLElement | null} */ (moved?.querySelector('.drag-handle'))?.focus();
+    if (moved) {
+      const newGroup = /** @type {HTMLElement} */ (moved.closest('[data-group]'));
+      const all = items(newGroup);
+      const label = newGroup.getAttribute('aria-label');
+      announce(`Position ${all.indexOf(moved) + 1} of ${all.length}${label ? ` in ${label}` : ''}`);
+    }
+  }
+}
+
+function swallowClick(event) {
+  event.preventDefault();
+  event.stopPropagation();
+}
+
+/** Screen-reader announcement. @param {string} message */
+function announce(message) {
+  const el = document.getElementById('sr-status');
+  if (el) el.textContent = message;
+}

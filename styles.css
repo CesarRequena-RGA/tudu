@@ -812,19 +812,85 @@ kbd {
   gap: 10px;
   padding: 9px 0;
 }
-.task[draggable='true'] {
+/* ---- Drag to reorder ---- */
+.task {
+  position: relative;
+}
+.task-row {
+  user-select: none;
+}
+.drag-handle {
+  position: absolute;
+  top: 9px;
+  left: -26px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--text-muted);
   cursor: grab;
+  opacity: 0;
+  touch-action: none; /* lets touch drags start here instead of scrolling */
 }
-.task.dragging {
-  opacity: 0.4;
+.drag-handle .icon {
+  stroke-width: 3;
 }
-.task.drop-before {
-  box-shadow: inset 0 2px 0 var(--accent);
+.task-row:hover .drag-handle,
+.drag-handle:focus-visible {
+  opacity: 1;
 }
-.group.drop-target,
-.column.drop-target {
-  background: var(--accent-soft);
+.drag-handle:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.task.card .drag-handle {
+  left: 0;
+  top: 8px;
+}
+/* The gap where the dragged task will land. */
+.task.drag-placeholder {
+  border-color: transparent;
   border-radius: var(--radius);
+  background: var(--accent-soft);
+  outline: 1.5px dashed color-mix(in srgb, var(--accent) 60%, transparent);
+  outline-offset: -1.5px;
+}
+.task.drag-placeholder > * {
+  visibility: hidden;
+}
+/* The lifted copy that follows the pointer. */
+.drag-ghost {
+  position: fixed;
+  z-index: 1000;
+  margin: 0;
+  padding: 0 12px;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  box-shadow: 0 14px 32px rgb(0 0 0 / 0.22), 0 2px 6px rgb(0 0 0 / 0.12);
+  pointer-events: none;
+  will-change: transform;
+  transition: none; /* follow the pointer exactly (tasks normally animate transform) */
+}
+.drag-ghost .drag-handle,
+.drag-ghost .task-delete,
+.drag-ghost .task-flag:not(.on) {
+  opacity: 0;
+}
+body.is-dragging,
+body.is-dragging * {
+  cursor: grabbing !important;
+  user-select: none;
+}
+body.is-dragging .task-row:hover .task-delete,
+body.is-dragging .task-row:hover .task-flag:not(.on),
+body.is-dragging .task-row:hover .drag-handle {
+  opacity: 0;
 }
 .task.completing {
   opacity: 0;
@@ -1031,7 +1097,7 @@ kbd {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--bg);
-  padding: 0 10px;
+  padding: 0 10px 0 18px;
 }
 .task.card:hover {
   box-shadow: 0 2px 8px rgb(0 0 0 / 0.08);
@@ -1338,8 +1404,14 @@ dialog::backdrop {
   }
 
   .task-delete,
-  .task-flag {
+  .task-flag,
+  .drag-handle {
     opacity: 1;
+  }
+  /* No gutter for the handle on a phone: it sits in the row, always visible. */
+  .list .drag-handle {
+    position: static;
+    margin: -2px -6px 0 -6px;
   }
 }
 

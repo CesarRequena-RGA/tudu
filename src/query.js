@@ -2,7 +2,7 @@
 // Pure functions only: easy to test, no DOM.
 
 import { BUCKETS, addDays, bucketOf } from './dates.js';
-import { defaultViewConfig, getField, valuesOf } from './model.js';
+import { defaultViewConfig, getField, getTask, moveTask, replaceValue, valuesOf } from './model.js';
 
 /** @typedef {import('./model.js').Data} Data */
 /** @typedef {import('./model.js').Task} Task */
@@ -133,4 +133,38 @@ export function countTasks(data, config, today) {
 /** Number of filter values currently selected. @param {ViewConfig} config */
 export function activeFilterCount(config) {
   return Object.values(config.filters ?? {}).reduce((n, values) => n + (values?.length ?? 0), 0);
+}
+
+/**
+ * Moves a task as the result of a drag (or keyboard move) in the current view.
+ * Takes the target group's value when it changes group (for a multiple field, only the value of
+ * the group it was dragged from is swapped), then places it before `beforeId`, or at the end of
+ * the target group when `beforeId` is null.
+ * @param {Data} data @param {ViewConfig} config @param {string} today
+ * @param {{ taskId: string, fromKey: string, toKey: string, beforeId: string | null }} move
+ * @returns {boolean} false if the move isn't possible (e.g. into "Overdue")
+ */
+export function applyMove(data, config, today, { taskId, fromKey, toKey, beforeId }) {
+  const task = getTask(data, taskId);
+  if (!task) return false;
+  if (fromKey !== toKey) {
+    const target = valueForGroup(data, config.groupBy, toKey, today);
+    if (!target) return false;
+    const from = valueForGroup(data, config.groupBy, fromKey, today);
+    replaceValue(data, task, target.fieldId, from?.value ?? null, target.value);
+  }
+  if (beforeId === taskId) return true;
+  if (!beforeId) {
+    // End of the target group: just after its current last task.
+    const group = buildGroups(data, config, today, { keepEmpty: true }).find((g) => g.key === toKey);
+    const last = group?.tasks.filter((t) => t.id !== taskId).at(-1);
+    if (last) {
+      const ordered = [...data.tasks].sort((a, b) => a.order - b.order);
+      const after = ordered[ordered.indexOf(last) + 1];
+      beforeId = after && after.id !== taskId ? after.id : null;
+      if (after?.id === taskId) return true; // already right after it
+    }
+  }
+  moveTask(data, taskId, beforeId);
+  return true;
 }

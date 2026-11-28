@@ -6,7 +6,7 @@ A simple, friendly to-do app that runs in your browser and saves your tasks to *
 - Built-in fields: **Project**, **Deadline**, **Owner**, **Importance**, plus your own custom fields (pick-list, date or text)
 - Pick-list values act as colored tags you add as you go. Any pick-list (except Importance) can allow **multiple values**, e.g. a task in two projects
 - Filters (show only or hide values), search, grouping by any field, each group with its own “+ Add task”
-- New tasks go to the top; drag and drop to reorder
+- New tasks go to the top; drag and drop to reorder (live gap, auto-scroll, Esc to cancel) or use the ⋮⋮ handle with arrow keys
 - One-click red flag on any task to mark it High importance (click again to clear)
 - **List** and **Board** layouts with fixed-width columns. Dragging a card between columns changes its value
 - **All tasks** plus your own saved views. When you change filters, grouping or layout, “Unsaved changes” appears next to the title with Save / Reset
@@ -78,7 +78,7 @@ src/
   storage.js          Folder (File System Access API), localStorage, export/import
   store.js            State, change notifications, debounced saving
   app.js              Wiring, keyboard shortcuts
-  ui/                 Rendering: sidebar, toolbar/filters, quick add, task list/board, task panel, fields dialog
+  ui/                 Rendering (drag.js: pointer-based drag to reorder): sidebar, toolbar/filters, quick add, task list/board, task panel, fields dialog
 tests/                Unit tests for the pure modules
 ```
 

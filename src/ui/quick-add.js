@@ -1,7 +1,9 @@
 // The quick-add box: creates tasks from one line, with suggestions while typing shortcuts.
+// Pasting several lines offers to create one task per line.
 
 import { applySuggestion, suggestionsFor, tokenAtCaret } from '../autocomplete.js';
-import { addTask, ensureOption, getField } from '../model.js';
+import { addTask, ensureOption, getField, removeTask } from '../model.js';
+import { splitPastedLines } from '../paste.js';
 import { NONE } from '../query.js';
 import { parseQuickAdd } from '../quickadd.js';
 import { fill, h } from './dom.js';
@@ -118,6 +120,100 @@ export function setupQuickAdd(form, input, ctx) {
     createTask(input.value, ctx);
     input.value = '';
   });
+
+  setupPaste(form, input, ctx);
+}
+
+/**
+ * Pasting text with several lines shows a small prompt: create one task per line (Enter),
+ * or paste it as a single line (Esc).
+ */
+function setupPaste(form, input, ctx) {
+  const prompt = h('div', { class: 'paste-prompt', role: 'dialog', 'aria-label': 'Create several tasks', hidden: true });
+  form.querySelector('.quick-add-field')?.append(prompt);
+  /** lines: tasks to create (typed text merged in); pasted: just the pasted lines. */
+  /** @type {{ lines: string[], pasted: string[], start: number, end: number } | null} */
+  let pending = null;
+
+  const close = () => {
+    pending = null;
+    prompt.hidden = true;
+    document.removeEventListener('keydown', onKey, true);
+  };
+
+  const createAll = () => {
+    const { lines } = pending;
+    close();
+    const ids = createTasks(lines, ctx);
+    input.value = '';
+    input.focus();
+    if (ids.length) {
+      ctx.toast(`Created ${ids.length} tasks`, {
+        label: 'Undo',
+        onClick: () => ctx.store.update((data) => ids.forEach((id) => removeTask(data, id))),
+      });
+    }
+  };
+
+  const pasteAsOne = () => {
+    const { pasted, start, end } = pending;
+    close();
+    input.setRangeText(pasted.join(' '), start, end, 'end');
+    input.focus();
+    input.dispatchEvent(new Event('input'));
+  };
+
+  // While the prompt is open, Enter creates and Esc pastes as one line.
+  function onKey(event) {
+    if (!pending) return;
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      event.stopPropagation();
+      createAll();
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      pasteAsOne();
+    }
+  }
+
+  input.addEventListener('paste', (event) => {
+    const text = event.clipboardData?.getData('text/plain') ?? '';
+    const lines = splitPastedLines(text);
+    if (lines.length < 2) return; // a single line pastes normally
+    event.preventDefault();
+    // Whatever was already typed becomes the first task.
+    const before = input.value.slice(0, input.selectionStart ?? 0).trim();
+    const after = input.value.slice(input.selectionEnd ?? input.value.length).trim();
+    const all = [before && `${before} ${lines[0]}`.trim(), ...(before ? lines.slice(1) : lines)].filter(Boolean);
+    if (after) all[all.length - 1] = `${all[all.length - 1]} ${after}`;
+    pending = { lines: all, pasted: lines, start: input.selectionStart ?? 0, end: input.selectionEnd ?? 0 };
+
+    const shown = all.slice(0, 5);
+    fill(prompt,
+      h('p', { class: 'paste-title' }, `Paste ${all.length} lines as separate tasks?`),
+      h(
+        'ul',
+        { class: 'paste-preview' },
+        shown.map((line) => h('li', null, line)),
+        all.length > shown.length && h('li', { class: 'muted' }, `+${all.length - shown.length} more`),
+      ),
+      h(
+        'div',
+        { class: 'paste-actions' },
+        h('button', { type: 'button', class: 'btn btn-sm ghost', onclick: pasteAsOne }, 'Paste as one', h('kbd', null, 'Esc')),
+        h('button', { type: 'button', class: 'btn btn-sm primary', onclick: createAll }, `Create ${all.length} tasks`, h('kbd', null, '↵')),
+      ),
+    );
+    prompt.hidden = false;
+    document.addEventListener('keydown', onKey, true);
+  });
+
+  // Typing or clicking elsewhere dismisses the prompt (nothing is pasted).
+  input.addEventListener('input', () => pending && close());
+  document.addEventListener('pointerdown', (event) => {
+    if (pending && !prompt.contains(/** @type {Node} */ (event.target))) close();
+  });
 }
 
 /**
@@ -126,28 +222,49 @@ export function setupQuickAdd(form, input, ctx) {
  * @param {string} text @param {Record<string, string>} [preset]
  */
 export function createTask(text, ctx, preset = {}) {
-  const { store, ui } = ctx;
-  const parsed = parseQuickAdd(text, ctx.today());
-  if (!parsed.title) return;
-  store.update((data) => {
-    /** @type {Record<string, string | string[]>} */
-    const values = { ...preset };
-    for (const [fieldId, labels] of [['project', parsed.projects], ['owner', parsed.owners]]) {
-      const ids = labels.map((label) => ensureOption(data, fieldId, label)?.id).filter(Boolean);
-      // A single-value field keeps the last one typed.
-      if (!ids.length) continue;
-      const multiple = getField(data, fieldId)?.multiple;
-      values[fieldId] = multiple ? [...new Set([...(preset[fieldId] ? [preset[fieldId]] : []), ...ids])] : ids[ids.length - 1];
+  let id = null;
+  ctx.store.update((data) => (id = addParsedTask(data, text, ctx, preset)));
+  return id;
+}
+
+/**
+ * Creates several tasks in one save, keeping their order (the first line ends up on top).
+ * @param {string[]} texts @returns {string[]} ids of the created tasks
+ */
+export function createTasks(texts, ctx, preset = {}) {
+  const ids = [];
+  ctx.store.update((data) => {
+    // New tasks go on top, so add from the last line up.
+    for (const text of [...texts].reverse()) {
+      const id = addParsedTask(data, text, ctx, preset);
+      if (id) ids.push(id);
     }
-    if (parsed.importance && getField(data, 'importance')?.options.some((o) => o.id === parsed.importance)) values.importance = parsed.importance;
-    if (parsed.deadline) values.deadline = parsed.deadline;
-    // New tasks pick up the values the current view filters on, so they don't vanish from view.
-    for (const [fieldId, selected] of Object.entries(ui.config.filters)) {
-      const field = getField(data, fieldId);
-      if (ui.config.exclude?.includes(fieldId)) continue;
-      if (field?.type === 'select' && selected.length === 1 && !values[fieldId] && selected[0] !== NONE) values[fieldId] = selected[0];
-    }
-    if (ui.config.filters.deadline?.includes('today') && !ui.config.exclude?.includes('deadline') && !values.deadline) values.deadline = ctx.today();
-    addTask(data, { title: parsed.title, values });
   });
+  return ids;
+}
+
+/** Parses one line of quick-add text and adds it. @returns {string | null} the new task id */
+function addParsedTask(data, text, ctx, preset) {
+  const { ui } = ctx;
+  const parsed = parseQuickAdd(text, ctx.today());
+  if (!parsed.title) return null;
+  /** @type {Record<string, string | string[]>} */
+  const values = { ...preset };
+  for (const [fieldId, labels] of [['project', parsed.projects], ['owner', parsed.owners]]) {
+    const ids = labels.map((label) => ensureOption(data, fieldId, label)?.id).filter(Boolean);
+    // A single-value field keeps the last one typed.
+    if (!ids.length) continue;
+    const multiple = getField(data, fieldId)?.multiple;
+    values[fieldId] = multiple ? [...new Set([...(preset[fieldId] ? [preset[fieldId]] : []), ...ids])] : ids[ids.length - 1];
+  }
+  if (parsed.importance && getField(data, 'importance')?.options.some((o) => o.id === parsed.importance)) values.importance = parsed.importance;
+  if (parsed.deadline) values.deadline = parsed.deadline;
+  // New tasks pick up the values the current view filters on, so they don't vanish from view.
+  for (const [fieldId, selected] of Object.entries(ui.config.filters)) {
+    const field = getField(data, fieldId);
+    if (ui.config.exclude?.includes(fieldId)) continue;
+    if (field?.type === 'select' && selected.length === 1 && !values[fieldId] && selected[0] !== NONE) values[fieldId] = selected[0];
+  }
+  if (ui.config.filters.deadline?.includes('today') && !ui.config.exclude?.includes('deadline') && !values.deadline) values.deadline = ctx.today();
+  return addTask(data, { title: parsed.title, values }).id;
 }

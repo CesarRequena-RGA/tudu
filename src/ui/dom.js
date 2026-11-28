@@ -68,6 +68,7 @@ const ICONS = {
   note: 'M5 5h14M5 10h14M5 15h9',
   flag: 'M5 21V4M5 4h11l-2 4 2 4H5',
   shortcut: 'M13 2L4 14h7l-1 8 9-12h-7zM18 3v4M16 5h4',
+  tag: 'M3 12V4h8l10 10-8 8zM7.5 7.5h.01',
 };
 
 /** Inline SVG icon (decorative: hidden from screen readers). @param {keyof typeof ICONS} name */

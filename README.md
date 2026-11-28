@@ -38,6 +38,8 @@ Call Ana #ClientX @Cesar !high ^friday
 
 While you type a shortcut, a list of suggestions appears (your existing projects and owners, importance levels, upcoming days). Use ↑↓ and Enter/Tab to pick one, or keep typing to create a new value.
 
+Pasting several lines (from Notes, Notion, Slack, a list…) asks whether to create one task per line; bullets, numbers and `[ ]` checkboxes are removed, and each line keeps its shortcuts.
+
 Keyboard: `q` add a task · `/` search · `Esc` close.
 
 ## Where your data lives
@@ -75,6 +77,7 @@ src/
   dates.js            Date helpers and deadline buckets (pure)
   quickadd.js         Quick-add parser (pure)
   autocomplete.js     Shortcut suggestions (pure)
+  paste.js            Split pasted text into task lines (pure)
   emoji-data.js       Generated Unicode emoji list (scripts/build-emoji.js)
   emoji-search.js     Emoji search by name (pure)
   storage.js          Folder (File System Access API), localStorage, export/import

@@ -1,13 +1,29 @@
-// "Fields & tags": add custom fields, rename them, and manage pick-list values and colors.
+// "Fields & tags": a two-pane settings screen. Left: every field. Right: the selected field's
+// name, type, "multiple values" setting and its values (color, name, task count, shortcut).
+// "+ New field" opens a short form in the right pane.
 
-import { SHORTCUT_EMOJIS, SHORTCUT_MAX_LENGTH, addField, canBeMultiple, cleanShortcut, isEmojiShortcut, ensureOption, removeField, removeOption, setFieldMultiple, setOptionShortcut } from '../model.js';
+import {
+  SHORTCUT_EMOJIS, SHORTCUT_MAX_LENGTH, addField, canBeMultiple, cleanShortcut, ensureOption, isEmojiShortcut, removeField,
+  removeOption, setFieldMultiple, setOptionShortcut, valuesOf,
+} from '../model.js';
 import { fill, h, icon } from './dom.js';
 import { searchEmojis } from '../emoji-search.js';
 import { closePopover, menuButtonAttrs, openPopover } from './popover.js';
 
-const TYPE_LABELS = { select: 'Pick-list (tags)', date: 'Date', text: 'Text' };
-/** Choices when creating a field; "multi" is a pick-list that allows several values. */
-const NEW_FIELD_TYPES = { select: 'Pick-list (one value)', multi: 'Pick-list (multiple values)', date: 'Date', text: 'Text' };
+/** Types offered when creating a field ("multi" is a pick-list that allows several values). */
+const NEW_FIELD_TYPES = [
+  { value: 'select', icon: 'tag', label: 'Pick-list', hint: 'One value from a list, like Status' },
+  { value: 'multi', icon: 'tag', label: 'Multi pick-list', hint: 'Several values, like Labels' },
+  { value: 'date', icon: 'calendar', label: 'Date', hint: 'A day, like Start date' },
+  { value: 'text', icon: 'note', label: 'Text', hint: 'Free text, like Link or Notes' },
+];
+const TYPE_ICON = { select: 'tag', date: 'calendar', text: 'note' };
+
+const typeLabel = (field) => (field.type === 'select' ? (field.multiple ? 'Multi pick-list' : 'Pick-list') : field.type === 'date' ? 'Date' : 'Text');
+
+/** Which field is shown on the right ('' = first field; '__new__' = the new-field form). Kept while the app is open. */
+let selected = '';
+const NEW = '__new__';
 
 /** @param {HTMLDialogElement} dialog */
 export function openFieldsDialog(dialog, ctx) {
@@ -23,7 +39,10 @@ export function openFieldsDialog(dialog, ctx) {
 
 function build(dialog, ctx) {
   const { store } = ctx;
-  /** Saves; rebuilds the dialog only for structural changes so typing isn't interrupted. */
+  const fields = store.data.fields;
+  if (selected !== NEW && !fields.some((f) => f.id === selected)) selected = fields[0]?.id ?? NEW;
+
+  /** Saves; rebuilds only for structural changes so typing isn't interrupted. */
   const edit = (mutate, rebuild = false) => {
     store.update(mutate);
     if (rebuild) {
@@ -32,145 +51,227 @@ function build(dialog, ctx) {
       if (focusId) document.getElementById(focusId)?.focus();
     }
   };
+  const select = (id) => {
+    selected = id;
+    build(dialog, ctx);
+    /** @type {HTMLElement | null} */ (dialog.querySelector(id === NEW ? '#new-field-name' : '.fields-nav [aria-current="true"]'))?.focus();
+  };
 
-  const nameInput = h('input', { id: 'new-field-name', placeholder: 'e.g. Client, Effort, Status', required: true, autocomplete: 'off' });
-  const typeSelect = h(
-    'select',
-    { id: 'new-field-type' },
-    Object.entries(NEW_FIELD_TYPES).map(([value, label]) => h('option', { value }, label)),
+  const nav = h(
+    'nav',
+    { class: 'fields-nav', 'aria-label': 'Fields' },
+    h(
+      'ul',
+      null,
+      fields.map((field) =>
+        h(
+          'li',
+          null,
+          h(
+            'button',
+            { type: 'button', class: 'fields-nav-item', 'aria-current': String(field.id === selected), onclick: () => select(field.id) },
+            icon(TYPE_ICON[field.type], 15),
+            h('span', { class: 'nav-label' }, field.name),
+            field.type === 'select' && h('span', { class: 'count' }, field.options.length || ''),
+          ),
+        ),
+      ),
+    ),
+    h(
+      'button',
+      { type: 'button', class: 'fields-nav-item new', 'aria-current': String(selected === NEW), onclick: () => select(NEW) },
+      icon('plus', 15),
+      h('span', { class: 'nav-label' }, 'New field'),
+    ),
   );
 
+  const field = fields.find((f) => f.id === selected);
   fill(dialog,
     h(
       'header',
-      { class: 'panel-header' },
-      h('h2', { id: 'fields-dialog-title' }, 'Fields & tags'),
+      { class: 'fields-header' },
+      h('div', null, h('h2', { id: 'fields-dialog-title' }, 'Fields & tags'), h('p', { class: 'muted small' }, 'Describe tasks with fields. Pick-list values work as tags for filters and groups.')),
       h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Close', onclick: () => dialog.close() }, icon('x')),
     ),
-    h('p', { class: 'muted small' }, 'Pick-list values work as tags: filter and group tasks by them.'),
-    h(
-      'div',
-      { class: 'fields-list' },
-      store.data.fields.map((field) => fieldCard(field, edit)),
-    ),
-    h(
-      'form',
-      {
-        class: 'add-field',
-        onsubmit: (event) => {
-          event.preventDefault();
-          if (!nameInput.value.trim()) return;
-          const multiple = typeSelect.value === 'multi';
-          edit((data) => addField(data, nameInput.value, multiple ? 'select' : typeSelect.value, { multiple }), true);
-          ctx.toast(`Added field “${nameInput.value.trim()}”`);
-        },
-      },
-      h('h3', null, 'New field'),
-      h('label', { for: 'new-field-name' }, 'Name'),
-      nameInput,
-      h('label', { for: 'new-field-type' }, 'Type'),
-      typeSelect,
-      h('button', { type: 'submit', class: 'btn primary' }, icon('plus', 16), 'Add field'),
-    ),
+    h('div', { class: 'fields-body' }, nav, h('section', { class: 'fields-detail', 'aria-live': 'polite' }, field ? fieldDetail(field, edit, ctx) : newFieldForm(edit, select, ctx))),
   );
 }
 
-function fieldCard(field, edit) {
-  const addOptionId = `add-option-${field.id}`;
-  return h(
-    'section',
-    { class: 'field-card' },
+/** Right pane for one field. */
+function fieldDetail(field, edit, ctx) {
+  const tasksWith = (optionId) => ctx.store.data.tasks.filter((t) => valuesOf(t, field.id).includes(optionId)).length;
+  const addId = `add-option-${field.id}`;
+
+  return [
     h(
       'div',
-      { class: 'field-card-head' },
+      { class: 'detail-head' },
+      h('label', { class: 'visually-hidden', for: 'field-title' }, 'Field name'),
       h('input', {
-        class: 'field-name',
+        id: 'field-title',
+        class: 'field-title-input',
         value: field.name,
-        'aria-label': 'Field name',
-        oninput: (e) => edit(() => (field.name = e.target.value || field.name)),
+        autocomplete: 'off',
+        oninput: (e) => {
+          edit(() => (field.name = e.target.value || field.name));
+          // Keep the left list in sync without re-rendering under the cursor.
+          const label = document.querySelector('.fields-nav [aria-current="true"] .nav-label');
+          if (label) label.textContent = field.name;
+        },
       }),
-      h('span', { class: 'muted small' }, TYPE_LABELS[field.type]),
-      field.builtin
-        ? h('span', { class: 'badge' }, 'Built-in')
-        : h(
-            'button',
-            {
-              type: 'button',
-              class: 'icon-btn',
-              'aria-label': `Delete field ${field.name}`,
-              onclick: () => confirm(`Delete “${field.name}”? Its values are removed from all tasks.`) && edit((data) => removeField(data, field.id), true),
-            },
-            icon('trash', 16),
-          ),
+      h('div', { class: 'detail-meta' }, h('span', { class: 'meta-chip' }, icon(TYPE_ICON[field.type], 13), typeLabel(field)), field.builtin && h('span', { class: 'meta-chip' }, 'Built-in')),
     ),
+
     canBeMultiple(field) &&
       h(
         'label',
-        { class: 'switch multiple-switch' },
-        h('input', {
-          type: 'checkbox',
-          role: 'switch',
-          checked: Boolean(field.multiple),
-          onchange: (e) => {
-            const on = e.target.checked;
-            if (!on && !confirm(`Allow only one ${field.name.toLowerCase()} per task? Tasks with several keep only the first.`)) {
-              e.target.checked = true;
-              return;
-            }
-            edit((data) => setFieldMultiple(data, field.id, on), true);
-          },
-        }),
-        h('span', { class: 'switch-track', 'aria-hidden': 'true' }),
-        h('span', null, 'Allow multiple values per task'),
+        { class: 'setting-row' },
+        h('span', { class: 'setting-text' }, h('strong', null, 'Multiple values'), h('span', { class: 'muted small' }, `A task can have more than one ${field.name.toLowerCase()}`)),
+        h(
+          'span',
+          { class: 'switch' },
+          h('input', {
+            type: 'checkbox',
+            role: 'switch',
+            checked: Boolean(field.multiple),
+            onchange: (e) => {
+              const on = e.target.checked;
+              if (!on && !confirm(`Allow only one ${field.name.toLowerCase()} per task? Tasks with several keep only the first.`)) {
+                e.target.checked = true;
+                return;
+              }
+              edit((data) => setFieldMultiple(data, field.id, on), true);
+            },
+          }),
+          h('span', { class: 'switch-track', 'aria-hidden': 'true' }),
+        ),
       ),
-    field.type === 'select' &&
+
+    field.type === 'select'
+      ? h(
+          'div',
+          { class: 'values' },
+          h('h3', { class: 'section-label' }, 'Values', h('span', { class: 'count' }, field.options.length || '')),
+          h(
+            'ul',
+            { class: 'value-list' },
+            field.options.map((option) => {
+              const used = tasksWith(option.id);
+              return h(
+                'li',
+                { class: 'value-row' },
+                h(
+                  'label',
+                  { class: 'swatch', style: { '--c': option.color }, title: 'Change color' },
+                  h('input', {
+                    type: 'color',
+                    class: 'visually-hidden',
+                    value: option.color,
+                    'aria-label': `Color for ${option.label}`,
+                    oninput: (e) => {
+                      e.target.parentElement.style.setProperty('--c', e.target.value);
+                      edit(() => (option.color = e.target.value));
+                    },
+                  }),
+                ),
+                h('input', {
+                  class: 'value-name',
+                  value: option.label,
+                  'aria-label': `Name of ${option.label}`,
+                  autocomplete: 'off',
+                  oninput: (e) => edit(() => (option.label = e.target.value || option.label)),
+                }),
+                h('span', { class: 'value-usage' }, used ? `${used} task${used === 1 ? '' : 's'}` : ''),
+                shortcutButton(field, option, edit),
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    class: 'icon-btn value-delete',
+                    'aria-label': `Delete ${option.label}`,
+                    onclick: () =>
+                      (!used || confirm(`Delete “${option.label}”? ${used} task${used === 1 ? '' : 's'} will lose this value.`)) &&
+                      edit((data) => removeOption(data, field.id, option.id), true),
+                  },
+                  icon('x', 14),
+                ),
+              );
+            }),
+          ),
+          h(
+            'div',
+            { class: 'value-add' },
+            icon('plus', 15),
+            h('label', { class: 'visually-hidden', for: addId }, `Add a ${field.name} value`),
+            h('input', {
+              id: addId,
+              placeholder: `Add ${field.name.toLowerCase()}…`,
+              autocomplete: 'off',
+              onkeydown: (e) => {
+                if (e.key !== 'Enter' || !e.target.value.trim()) return;
+                e.preventDefault();
+                edit((data) => ensureOption(data, field.id, e.target.value), true);
+              },
+            }),
+          ),
+          h('p', { class: 'muted small values-hint' }, 'Click a color to change it. ', icon('shortcut', 12), ' adds a one-click shortcut to every task.'),
+        )
+      : h(
+          'p',
+          { class: 'muted detail-note' },
+          field.type === 'date' ? 'Each task can have one date. Filter and group by it with Overdue, Today, Next 7 days…' : 'Each task can have free text here. It’s included in search.',
+        ),
+
+    !field.builtin &&
       h(
         'div',
-        { class: 'options' },
+        { class: 'detail-footer' },
         h(
-          'ul',
-          null,
-          field.options.map((option) =>
-            h(
-              'li',
-              { class: 'option-row' },
-              h('input', {
-                type: 'color',
-                value: option.color,
-                'aria-label': `Color for ${option.label}`,
-                oninput: (e) => edit(() => (option.color = e.target.value)),
-              }),
-              h('input', {
-                value: option.label,
-                'aria-label': `Name of ${option.label}`,
-                oninput: (e) => edit(() => (option.label = e.target.value || option.label)),
-              }),
-              shortcutButton(field, option, edit),
-              h(
-                'button',
-                {
-                  type: 'button',
-                  class: 'icon-btn',
-                  'aria-label': `Delete ${option.label}`,
-                  onclick: () => confirm(`Delete “${option.label}”? Tasks using it will lose this value.`) && edit((data) => removeOption(data, field.id, option.id), true),
-                },
-                icon('x', 14),
-              ),
-            ),
-          ),
-        ),
-        h('label', { class: 'visually-hidden', for: addOptionId }, `Add a ${field.name} value`),
-        h('input', {
-          id: addOptionId,
-          placeholder: `+ Add ${field.name.toLowerCase()}`,
-          autocomplete: 'off',
-          onkeydown: (e) => {
-            if (e.key !== 'Enter' || !e.target.value.trim()) return;
-            e.preventDefault();
-            edit((data) => ensureOption(data, field.id, e.target.value), true);
+          'button',
+          {
+            type: 'button',
+            class: 'btn btn-sm ghost danger',
+            onclick: () => confirm(`Delete the field “${field.name}”? Its values are removed from all tasks.`) && edit((data) => removeField(data, field.id), true),
           },
-        }),
+          icon('trash', 14),
+          'Delete field',
+        ),
       ),
+  ];
+}
+
+/** Right pane: create a field. */
+function newFieldForm(edit, select, ctx) {
+  let type = 'select';
+  const cards = NEW_FIELD_TYPES.map((t) =>
+    h(
+      'label',
+      { class: 'type-card' },
+      h('input', { type: 'radio', name: 'new-field-type', value: t.value, checked: t.value === type, onchange: () => (type = t.value) }),
+      h('span', { class: 'type-card-title' }, icon(t.icon, 15), t.label),
+      h('span', { class: 'muted small' }, t.hint),
+    ),
+  );
+  return h(
+    'form',
+    {
+      class: 'new-field',
+      onsubmit: (event) => {
+        event.preventDefault();
+        const name = event.currentTarget.elements['new-field-name'].value.trim();
+        if (!name) return;
+        let id = '';
+        const multiple = type === 'multi';
+        edit((data) => (id = addField(data, name, multiple ? 'select' : type, { multiple }).id));
+        ctx.toast(`Added field “${name}”`);
+        select(id);
+      },
+    },
+    h('h3', { class: 'detail-title' }, 'New field'),
+    h('label', { class: 'form-label', for: 'new-field-name' }, 'Name'),
+    h('input', { id: 'new-field-name', name: 'new-field-name', placeholder: 'e.g. Client, Effort, Status', required: true, autocomplete: 'off' }),
+    h('fieldset', { class: 'type-cards' }, h('legend', { class: 'form-label' }, 'Type'), cards),
+    h('div', { class: 'form-actions' }, h('button', { type: 'submit', class: 'btn primary' }, 'Create field')),
   );
 }
 

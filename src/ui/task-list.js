@@ -189,12 +189,7 @@ function renderMeta(task, ctx, today, subDone, groupKey) {
     .flatMap((field) => {
       if (field.type !== 'select') return [task.values[field.id]].map((value) => fieldTag(field, value, today));
       // The group header already shows the grouped-by value; show only the task's other values.
-      const values = valuesOf(task, field.id).filter(
-        (id) =>
-          !(field.id === groupBy && id === groupKey) &&
-          // High importance is shown by the red flag button instead of a tag.
-          !(field.id === 'importance' && id === HIGH),
-      );
+      const values = valuesOf(task, field.id).filter((id) => !(field.id === groupBy && id === groupKey));
       return values.map((value) => fieldTag(field, value, today));
     })
     .filter(Boolean);

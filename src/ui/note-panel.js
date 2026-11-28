@@ -230,6 +230,32 @@ export function refreshNote(ctx) {
   parts.title.textContent = `Note: ${title}`;
   if (mode === 'inline') root.setAttribute('aria-label', `Note: ${title}`);
 
+  // One line with the note's values; the full field editors are behind "Fields".
+  const chips = noteFields(ctx.store.data)
+    .filter((field) => note.values[field.id])
+    .flatMap((field) => (field.type === 'select' ? valuesOf(note, field.id) : [/** @type {string} */ (note.values[field.id])]).map((v) => fieldTag(field, v, ctx.today())))
+    .filter(Boolean);
+  const shown = !parts.fields.hidden;
+  const toggle = h(
+    'button',
+    {
+      type: 'button',
+      id: `note-fields-toggle-${mode}`,
+      class: 'icon-btn note-fields-toggle',
+      'aria-label': 'Fields',
+      title: shown ? 'Hide fields' : chips.length ? 'Edit fields' : 'Add fields',
+      'aria-expanded': String(shown),
+      'aria-controls': parts.fields.id,
+      onclick: () => {
+        parts.fields.hidden = !parts.fields.hidden;
+        setFieldsShown(!parts.fields.hidden);
+        toggle.setAttribute('aria-expanded', String(!parts.fields.hidden));
+        toggle.title = parts.fields.hidden ? (chips.length ? 'Edit fields' : 'Add fields') : 'Hide fields';
+      },
+    },
+    icon('sliders'),
+  );
+
   const actions = h(
     'div',
     { class: 'panel-header-actions' },
@@ -246,6 +272,7 @@ export function refreshNote(ctx) {
       icon('pin', 14),
       'Pin',
     ),
+    toggle,
     h(
       'button',
       {
@@ -280,35 +307,9 @@ export function refreshNote(ctx) {
     h('span', { class: 'note-open-title-text' }, title),
     h('span', { class: 'visually-hidden' }, mode === 'inline' ? ' (fold)' : ' (close)'),
   );
-  // One line with the note's values; the full field editors are behind "Fields".
-  const chips = noteFields(ctx.store.data)
-    .filter((field) => note.values[field.id])
-    .flatMap((field) => (field.type === 'select' ? valuesOf(note, field.id) : [/** @type {string} */ (note.values[field.id])]).map((v) => fieldTag(field, v, ctx.today())))
-    .filter(Boolean);
-  const shown = !parts.fields.hidden;
-  const toggle = h(
-    'button',
-    {
-      type: 'button',
-      id: `note-fields-toggle-${mode}`,
-      class: 'quiet-btn note-fields-toggle',
-      'aria-expanded': String(shown),
-      'aria-controls': parts.fields.id,
-      onclick: () => {
-        parts.fields.hidden = !parts.fields.hidden;
-        setFieldsShown(!parts.fields.hidden);
-        toggle.setAttribute('aria-expanded', String(!parts.fields.hidden));
-        toggleLabel.textContent = parts.fields.hidden ? (chips.length ? 'Edit fields' : 'Add fields') : 'Hide fields';
-      },
-    },
-    icon('sliders', 14),
-  );
-  const toggleLabel = h('span', null, shown ? 'Hide fields' : chips.length ? 'Edit fields' : 'Add fields');
-  toggle.append(toggleLabel);
-
   fill(parts.head,
     h('div', { class: 'note-head-row' }, fold, actions),
-    h('div', { class: 'note-meta-row' }, h('div', { class: 'task-meta' }, chips), toggle),
+    chips.length ? h('div', { class: 'note-meta-row' }, h('div', { class: 'task-meta' }, chips)) : null,
   );
   fill(parts.fields, noteFields(ctx.store.data).map((field) => fieldRow(field, note, (mutate, rebuild) => editNote(ctx, noteId, mutate, rebuild), ctx)));
   const { store } = ctx;

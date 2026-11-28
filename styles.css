@@ -2397,3 +2397,8 @@ body[data-side='notes'] .sidebar-switch {
   opacity: 0;
   transition-delay: 0s; /* Esc hides it right away */
 }
+
+/* Notes: clicking the input opens the note, so there's no "New note" button (Enter still works). */
+body[data-side='notes'] #quick-add-submit {
+  display: none;
+}

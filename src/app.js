@@ -182,7 +182,6 @@ function render() {
   renderFilters($('filters'), ctx);
   renderGroupControl($('group-control'), ctx);
   renderBanner($('banner'), ctx);
-  $('quick-add-submit').textContent = notes ? 'New note' : 'Add';
   if (notes) {
     // Changes made in the open note don't touch the other rows: the list isn't redrawn for them
     // (redrawing would move the open note in the page and take its focus away).

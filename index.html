@@ -7,7 +7,7 @@
     <meta name="description" content="A simple to-do list that saves to a folder on your computer." />
     <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#1e1e1e" media="(prefers-color-scheme: dark)" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'self'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'self'" />
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="icons/icon-192.png" />
@@ -24,7 +24,7 @@
         <header class="topbar">
           <button type="button" class="icon-btn menu-btn" id="menu-btn" aria-label="Open menu" aria-controls="sidebar" aria-expanded="false"></button>
           <div class="title-row">
-            <h1 id="view-title">All tasks</h1>
+            <h1 id="view-title" tabindex="-1">All tasks</h1>
             <div id="view-actions" class="view-actions" aria-live="polite"></div>
           </div>
           <div class="display-controls">
@@ -47,10 +47,11 @@
         <div id="banner"></div>
 
         <form id="quick-add" class="quick-add" autocomplete="off">
-          <label for="quick-add-input" class="visually-hidden">Add a task</label>
+          <label for="quick-add-input" class="visually-hidden" id="quick-add-label">Add a task</label>
           <div class="quick-add-field"><input id="quick-add-input" placeholder="Add a task…  ( q )" /></div>
           <button type="submit" class="btn primary">Add</button>
-          <p class="hint">Shortcuts: <code>#project</code> <code>@owner</code> <code>!high</code> <code>^friday</code> · suggestions appear as you type (↑↓, Enter)</p>
+          <p class="hint" id="quick-add-hint">Shortcuts: <code>#project</code> <code>@owner</code> <code>!high</code> <code>^friday</code> · suggestions appear as you type (↑↓, Enter)</p>
+          <p class="hint" id="quick-add-hint-notes" hidden>Type a title, then Enter to start writing. <code>#project</code> <code>@owner</code> set its fields.</p>
         </form>
         </div>
 
@@ -59,6 +60,7 @@
     </div>
 
     <dialog id="task-dialog" class="drawer" aria-labelledby="task-dialog-title"></dialog>
+    <dialog id="note-dialog" class="drawer note-drawer" aria-labelledby="note-dialog-title"></dialog>
     <dialog id="fields-dialog" class="modal" aria-labelledby="fields-dialog-title"></dialog>
     <div id="popover" class="popover" popover></div>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>

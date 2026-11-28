@@ -1,6 +1,19 @@
 // Holds the app state, notifies the UI on change, and saves (debounced) to the folder.
+//
+// Tasks, fields and views are saved together as todos.json. Notes live in the same `data` object
+// in memory (so filters, grouping and field edits treat them like tasks) but are saved as one
+// Markdown file each: after every change, each note is turned into its file text and only files
+// whose text changed are written. Reading a file records its text the same way, so opening TuDú
+// never rewrites a file another app made.
+//
+// File safety rules (notes are files other apps may own too):
+//   - A file is only deleted when its note was deleted, or after its renamed copy was written,
+//     and never while another note uses that name. Names are compared ignoring case, as macOS does.
+//   - A new file name never takes a name already on disk.
+//   - Two files with the same id (a copy made in Finder or Obsidian) become two notes.
 
-import { normalizeData } from './model.js';
+import { normalizeData, uid } from './model.js';
+import { attachmentName, attachmentsIn, needsRename, noteFromFile, noteToFile, uniqueFileName } from './notes.js';
 import * as storage from './storage.js';
 
 const SAVE_DELAY_MS = 400;
@@ -8,16 +21,36 @@ const SAVE_DELAY_MS = 400;
 /**
  * Status values: 'local' (browser only), 'connected', 'needs-permission', 'saving', 'error'.
  * @typedef {'local' | 'connected' | 'needs-permission' | 'saving' | 'error'} SaveStatus
+ * @typedef {import('./notes.js').Note} Note
  */
 
-export function createStore() {
-  let data = normalizeData(storage.readLocal());
+/** todos.json content: everything but the notes. @param {import('./model.js').Data} data */
+const tasksJson = (data) => JSON.stringify({ ...data, notes: undefined }, null, 2);
+/** File names compare without case: "Kickoff.md" and "kickoff.md" are one file on a Mac. */
+const lc = (name) => name.toLowerCase();
+const hasIdInFile = (note) => note.header.some((e) => e.key.toLowerCase() === 'id');
+
+/** @param {typeof storage} [io] where data is read and written (tests pass a fake folder) */
+export function createStore(io = storage) {
+  let data = normalizeData(io.readLocal());
   /** @type {FileSystemDirectoryHandle | null} */
   let folder = null;
+  /** True once the folder's notes are loaded: from then on notes are saved there, not in the browser. */
+  let notesInFolder = false;
   /** @type {SaveStatus} */
   let status = 'local';
   let errorMessage = '';
   let saveTimer = 0;
+  /** todos.json as last written, to skip writes when only notes changed. */
+  let lastTasksJson = '';
+  /** Per note id: the file it was saved as and its text, as last written or read. */
+  const written = new Map();
+  /** Per file name (lower case): modified time when last read or written, to notice changes from other apps. */
+  const modified = new Map();
+  /** Object URLs of images already shown, by path. */
+  const imageUrls = new Map();
+  /** Writes run one at a time, in order. */
+  let queue = Promise.resolve();
   const listeners = new Set();
 
   const emit = (reason) => listeners.forEach((fn) => fn(reason));
@@ -26,12 +59,183 @@ export function createStore() {
     errorMessage = message;
     emit('status');
   };
+  /** @template T @param {() => Promise<T>} job @returns {Promise<T>} */
+  const enqueue = (job) => {
+    const run = queue.then(job, job);
+    queue = run.catch(() => {});
+    return run;
+  };
+  const dir = () => /** @type {FileSystemDirectoryHandle} */ (folder);
+
+  // ---- Notes -----------------------------------------------------------------
+
+  /** Notes saved in this browser (used without a folder, and until a folder's notes are loaded). */
+  function loadLocalNotes() {
+    data.notes = uniqueIds(io.readLocalNotes().map(({ name, text }) => noteFromFile(data, name, text)));
+  }
+
+  function saveLocalNotes() {
+    io.writeLocalNotes(noteFiles());
+  }
+
+  /** Every note as { name, text }, with distinct names (for the browser copy and Export). */
+  function noteFiles() {
+    const names = new Set();
+    return data.notes.map((note) => {
+      const name = note.file && !names.has(lc(note.file)) ? note.file : uniqueFileName(note.title, names);
+      names.add(lc(name));
+      return { name, text: noteToFile(data, note) };
+    });
+  }
+
+  /** Copies of a note file keep its id: give each copy after the first its own. @param {Note[]} notes */
+  function uniqueIds(notes) {
+    const seen = new Set();
+    for (const note of notes) {
+      if (seen.has(note.id)) note.id = uid();
+      seen.add(note.id);
+    }
+    return notes;
+  }
+
+  /** Writes the notes whose text changed, renames retitled ones, and removes deleted ones. */
+  async function writeNotes() {
+    if (!folder) return;
+    const alive = new Set(data.notes.map((n) => n.id));
+    // Files of deleted notes can be reused right away (e.g. delete "X", then create a new "X").
+    const freed = new Set([...written].filter(([id]) => !alive.has(id)).map(([, w]) => lc(w.file)));
+    // Two notes claiming one file (a restored copy, a duplicate): the later one gets a file of its own.
+    const claimed = new Set();
+    for (const note of data.notes) {
+      if (!note.file) continue;
+      if (claimed.has(lc(note.file))) {
+        note.file = null;
+        note.fileTitle = null;
+      } else claimed.add(lc(note.file));
+    }
+    /** @type {Set<string> | null} names in notes/ right now: another app may have added files */
+    let onDisk = null;
+    const used = new Set(); // files written or kept in this pass
+
+    for (const note of data.notes) {
+      let file = note.file;
+      if (!file || needsRename(note)) {
+        onDisk ??= new Set((await io.listNoteFiles(dir())).map((f) => lc(f.name)));
+        if (file) claimed.delete(lc(file));
+        const taken = new Set([...claimed, ...onDisk, ...modified.keys()].filter((n) => !freed.has(n)));
+        if (file) taken.delete(lc(file)); // its own file: a change of case only keeps it
+        file = uniqueFileName(note.title, taken);
+        claimed.add(lc(file));
+      }
+      used.add(lc(file));
+      const text = noteToFile(data, note);
+      const before = written.get(note.id);
+      if (before && before.text === text && before.file === file) continue;
+      const title = note.title; // the title this file is named after, even if it changes while writing
+      modified.set(lc(file), await io.writeNoteFile(dir(), file, text));
+      // The old file is removed only once the new one exists, and only if no note uses that name now.
+      if (before?.file && lc(before.file) !== lc(file) && !claimed.has(lc(before.file))) {
+        await io.deleteNoteFile(dir(), before.file);
+        modified.delete(lc(before.file));
+      }
+      written.set(note.id, { file, text });
+      note.file = file;
+      note.fileTitle = title;
+    }
+    for (const [id, { file }] of written) {
+      if (alive.has(id)) continue;
+      written.delete(id);
+      if (used.has(lc(file)) || claimed.has(lc(file))) continue; // another note took that name
+      await io.deleteNoteFile(dir(), file);
+      modified.delete(lc(file));
+    }
+  }
+
+  /** Remembers a note's current text as saved, so it isn't written again until it changes. @param {Note} note */
+  function markSaved(note) {
+    if (note.file) written.set(note.id, { file: note.file, text: noteToFile(data, note) });
+  }
+
+  /**
+   * Loads the folder's notes. Notes kept in this browser that are newer than the folder's copy
+   * (or missing from it) are moved into the folder, with their images.
+   * @param {{ name: string, text: string }[]} localFiles the browser's notes, as file text
+   */
+  async function loadFolderNotes(localFiles) {
+    const fieldsBefore = JSON.stringify(data.fields);
+    // Re-read the browser's notes against the current fields, which may have just come from the folder.
+    const local = localFiles.map(({ name, text }) => noteFromFile(data, name, text));
+    const files = await io.listNoteFiles(dir());
+    written.clear();
+    modified.clear();
+    const notes = [];
+    for (const { name, file } of files) {
+      let text;
+      try {
+        text = await file.text();
+      } catch {
+        continue; // removed while reading: the next scan sorts it out
+      }
+      notes.push(noteFromFile(data, name, text, new Date(file.lastModified).toISOString()));
+      modified.set(lc(name), file.lastModified);
+    }
+    uniqueIds(notes);
+    for (const note of notes) markSaved(note);
+
+    const moved = [];
+    for (const note of local) {
+      const existing = notes.find((n) => n.id === note.id);
+      if (existing && existing.updated >= note.updated) continue;
+      const copy = { ...note, file: existing?.file ?? null, fileTitle: existing?.fileTitle ?? null };
+      if (existing) notes.splice(notes.indexOf(existing), 1, copy);
+      else notes.push(copy);
+      moved.push(copy);
+    }
+    data.notes = notes;
+    notesInFolder = true;
+    if (moved.length) {
+      await copyLocalImages(moved);
+      await writeNotes();
+    }
+    io.writeLocalNotes([]);
+    if (JSON.stringify(data.fields) !== fieldsBefore) scheduleSave();
+  }
+
+  /**
+   * Copies the images of notes moving from this browser into the folder. An image whose name is
+   * taken there by a different file is saved under a new name, and the notes' links follow.
+   * @param {Note[]} notes
+   */
+  async function copyLocalImages(notes) {
+    const inFolder = await io.listAttachments(dir());
+    for (const name of new Set(notes.flatMap((n) => attachmentsIn(n.body)))) {
+      const blob = await io.getLocalAttachment(name);
+      if (!blob) continue;
+      let target = name;
+      if (inFolder.has(name)) {
+        const existing = await io.readAttachment(dir(), name);
+        if (existing && existing.size === blob.size) continue; // already there
+        const dot = name.lastIndexOf('.');
+        for (let n = 2; inFolder.has(target); n++) target = `${name.slice(0, dot)}-${n}${name.slice(dot)}`;
+        for (const note of notes) note.body = note.body.split(`(attachments/${name})`).join(`(attachments/${target})`);
+      }
+      await io.writeAttachment(dir(), target, blob);
+      inFolder.add(target);
+    }
+  }
+
+  // ---- Saving ----------------------------------------------------------------
 
   async function writeToFolder() {
     if (!folder || status === 'needs-permission') return;
     setStatus('saving');
     try {
-      await storage.writeFolder(folder, data);
+      const json = tasksJson(data);
+      if (json !== lastTasksJson) {
+        await io.writeFolder(folder, JSON.parse(json));
+        lastTasksJson = json;
+      }
+      if (notesInFolder) await writeNotes();
       setStatus('connected');
     } catch (error) {
       setStatus('error', error?.message ?? 'Could not save');
@@ -39,27 +243,41 @@ export function createStore() {
   }
 
   function scheduleSave() {
-    storage.writeLocal(data);
+    io.writeLocal(JSON.parse(tasksJson(data)));
+    if (!notesInFolder) {
+      try {
+        saveLocalNotes();
+      } catch (error) {
+        setStatus('error', error.message);
+      }
+    }
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
       saveTimer = 0;
-      void writeToFolder();
+      void enqueue(writeToFolder);
     }, SAVE_DELAY_MS);
   }
 
   /** Loads from the folder, keeping whichever copy (folder or browser) was changed last. */
   async function syncFromFolder() {
-    const fromFile = await storage.readFolder(folder);
+    // Only notes kept in this browser move into the folder; notes of a previous folder stay there.
+    const localFiles = notesInFolder ? [] : noteFiles();
+    const fromFile = await io.readFolder(folder);
     const fileData = fromFile ? normalizeData(fromFile) : null;
+    lastTasksJson = '';
     if (fileData && fileData.updatedAt >= data.updatedAt) {
       data = fileData;
-      storage.writeLocal(data);
-      setStatus('connected');
-      emit('data');
-    } else {
-      await writeToFolder();
+      io.writeLocal(JSON.parse(tasksJson(data)));
+      lastTasksJson = tasksJson(data);
     }
+    await enqueue(async () => {
+      await loadFolderNotes(localFiles);
+      await writeToFolder();
+    });
+    emit('data');
   }
+
+  loadLocalNotes();
 
   return {
     get data() {
@@ -73,6 +291,10 @@ export function createStore() {
     },
     get folderName() {
       return folder?.name ?? '';
+    },
+    /** True when notes and images are saved as files in the folder. */
+    get notesInFolder() {
+      return notesInFolder;
     },
 
     /** @param {(reason: 'data' | 'status') => void} fn */
@@ -92,20 +314,38 @@ export function createStore() {
       emit('data');
     },
 
-    /** Replaces everything (used by import). @param {unknown} raw */
+    /**
+     * Replaces everything (used by import). Note files in the import replace the current notes;
+     * an export from before notes existed leaves them alone.
+     * @param {any} raw
+     */
     replace(raw) {
+      const notes = data.notes;
       data = normalizeData(raw);
+      data.notes = Array.isArray(raw?.noteFiles)
+        ? uniqueIds(
+            raw.noteFiles
+              .filter((n) => typeof n?.name === 'string' && typeof n?.text === 'string')
+              // Imported notes are new files here: the save picks their names.
+              .map((n) => ({ ...noteFromFile(data, n.name, n.text), file: null, fileTitle: null })),
+          )
+        : notes;
       data.updatedAt = new Date().toISOString();
       scheduleSave();
       emit('data');
     },
 
+    /** What Export saves: the tasks data and every note's file text (images aren't included). */
+    exportData() {
+      return { ...JSON.parse(tasksJson(data)), noteFiles: noteFiles() };
+    },
+
     /** On startup: reconnect to a previously chosen folder if the browser still allows it. */
     async init() {
-      folder = await storage.getSavedFolder();
+      folder = await io.getSavedFolder();
       if (!folder) return setStatus('local');
       try {
-        if (await storage.hasPermission(folder, false)) await syncFromFolder();
+        if (await io.hasPermission(folder, false)) await syncFromFolder();
         else setStatus('needs-permission');
       } catch (error) {
         setStatus('error', error?.message ?? 'Could not open folder');
@@ -116,7 +356,7 @@ export function createStore() {
     async reconnect() {
       if (!folder) return;
       try {
-        if (await storage.hasPermission(folder, true)) await syncFromFolder();
+        if (await io.hasPermission(folder, true)) await syncFromFolder();
       } catch (error) {
         setStatus('error', error?.message ?? 'Could not open folder');
       }
@@ -125,7 +365,7 @@ export function createStore() {
     /** Lets the user pick a (new) folder. Must be called from a click. */
     async chooseFolder() {
       try {
-        folder = await storage.chooseFolder();
+        folder = await io.chooseFolder();
       } catch (error) {
         if (error?.name === 'AbortError') return; // user cancelled
         return setStatus('error', error?.message ?? 'Could not open folder');
@@ -138,9 +378,17 @@ export function createStore() {
     },
 
     async disconnect() {
-      await storage.forgetFolder();
+      await io.forgetFolder();
       folder = null;
-      setStatus('local');
+      notesInFolder = false;
+      written.clear();
+      modified.clear();
+      try {
+        saveLocalNotes();
+        setStatus('local');
+      } catch (error) {
+        setStatus('error', error.message);
+      }
     },
 
     /** Writes any pending change right away (e.g. when the tab is hidden). */
@@ -148,7 +396,117 @@ export function createStore() {
       if (!saveTimer) return;
       clearTimeout(saveTimer);
       saveTimer = 0;
-      void writeToFolder();
+      void enqueue(writeToFolder);
+    },
+
+    /** Writes pending changes and resolves once every queued write is done (used by tests). */
+    async settled() {
+      this.flush();
+      await enqueue(async () => {});
+    },
+
+    /**
+     * Picks up note files added, changed, renamed or deleted by other apps (called when the window
+     * regains focus). The note open in the panel is left alone: TuDú's version wins on its next save,
+     * and the file is looked at again on a later scan.
+     * @param {string | null} openNoteId
+     */
+    async rescanNotes(openNoteId) {
+      if (!folder || !notesInFolder || status === 'needs-permission') return;
+      await enqueue(async () => {
+        let files;
+        try {
+          files = await io.listNoteFiles(dir());
+        } catch {
+          return;
+        }
+        let changed = false;
+        const fieldsBefore = JSON.stringify(data.fields);
+        const names = new Set(files.map((f) => lc(f.name)));
+        for (const { name, file } of files) {
+          const key = lc(name);
+          if (modified.get(key) === file.lastModified) continue;
+          const current = data.notes.find((n) => n.file && lc(n.file) === key);
+          if (current && current.id === openNoteId) continue;
+          let text;
+          try {
+            text = await file.text();
+          } catch {
+            continue;
+          }
+          modified.set(key, file.lastModified);
+          const note = noteFromFile(data, name, text, new Date(file.lastModified).toISOString());
+          // The note this file is: the one saved under that name, or one renamed by another app
+          // (same id, its old file gone). A copy of a note (same id, both files there) is a new note.
+          let target = current;
+          if (!target) {
+            const sameId = data.notes.find((n) => n.id === note.id);
+            if (sameId && sameId.id !== openNoteId && !(sameId.file && names.has(lc(sameId.file)))) target = sameId;
+          }
+          if (target && !hasIdInFile(note)) note.id = target.id;
+          if (data.notes.some((n) => n !== target && n.id === note.id)) note.id = uid();
+          const saved = noteToFile(data, note);
+          const before = target ? written.get(target.id) : undefined;
+          if (target && before?.text === saved && lc(before.file) === key) continue;
+          if (target) {
+            written.delete(target.id);
+            data.notes.splice(data.notes.indexOf(target), 1, note);
+          } else data.notes.push(note);
+          written.set(note.id, { file: name, text: saved });
+          changed = true;
+        }
+        for (const note of [...data.notes]) {
+          if (!note.file || names.has(lc(note.file)) || note.id === openNoteId || !written.has(note.id)) continue;
+          data.notes.splice(data.notes.indexOf(note), 1);
+          written.delete(note.id);
+          modified.delete(lc(note.file));
+          changed = true;
+        }
+        if (JSON.stringify(data.fields) !== fieldsBefore) scheduleSave();
+        if (changed) emit('data');
+      });
+    },
+
+    /**
+     * Saves an image for a note and returns the path to put in the Markdown. The name is chosen
+     * inside the write queue, so several images added at once never share a name.
+     * @param {Note} note @param {File} file
+     */
+    async saveImage(note, file) {
+      const name = await enqueue(async () => {
+        const inFolder = notesInFolder && folder;
+        const taken = inFolder ? await io.listAttachments(dir()) : await io.listLocalAttachments();
+        const chosen = attachmentName(note, file, (n) => taken.has(n));
+        if (inFolder) await io.writeAttachment(dir(), chosen, file);
+        else await io.putLocalAttachment(chosen, file);
+        return chosen;
+      });
+      const path = `attachments/${name}`;
+      imageUrls.set(path, URL.createObjectURL(file));
+      return path;
+    },
+
+    /**
+     * A URL to show an image from a note: attachments are read from the folder (or this browser).
+     * Returns null when it can't be found.
+     * @param {string} src
+     */
+    async imageUrl(src) {
+      if (/^(https?:|data:|blob:)/i.test(src)) return src;
+      const match = /^(?:\.\/)?attachments\/(.+)$/.exec(src);
+      if (!match) return null;
+      if (imageUrls.has(src)) return imageUrls.get(src);
+      let name = match[1];
+      try {
+        name = decodeURIComponent(name);
+      } catch {
+        // a stray "%" in the name: use it as written
+      }
+      const blob = notesInFolder && folder ? await io.readAttachment(dir(), name) : await io.getLocalAttachment(name);
+      if (!blob) return null;
+      const url = URL.createObjectURL(blob);
+      imageUrls.set(src, url);
+      return url;
     },
   };
 }

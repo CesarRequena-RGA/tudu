@@ -4,10 +4,27 @@
   "private": true,
   "description": "A simple to-do app that runs in the browser and saves to a folder on your Mac.",
   "type": "module",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "start": "node scripts/serve.js",
     "test": "node --test",
-    "check": "node scripts/check.js && npm test"
+    "check": "node scripts/check.js && npm test",
+    "build:editor": "node scripts/build-editor.js"
+  },
+  "devDependencies": {
+    "@tiptap/core": "^3.35.0",
+    "@tiptap/extension-image": "^3.35.0",
+    "@tiptap/extension-link": "^3.35.0",
+    "@tiptap/extension-list": "^3.35.0",
+    "@tiptap/extension-paragraph": "^3.35.0",
+    "@tiptap/extension-table": "^3.35.0",
+    "@tiptap/extensions": "^3.35.0",
+    "@tiptap/markdown": "^3.35.0",
+    "@tiptap/pm": "^3.35.0",
+    "@tiptap/starter-kit": "^3.35.0",
+    "@tiptap/suggestion": "^3.35.0",
+    "esbuild": "^0.28.2"
   }
 }

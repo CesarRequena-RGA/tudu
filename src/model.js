@@ -42,8 +42,11 @@ export const PALETTE = ['#4073ff', '#299438', '#884dff', '#14aaf5', '#eb96eb', '
  * @typedef {{ layout: 'list' | 'board', groupBy: string, showCompleted: boolean,
  *   filters: Record<string, string[]>, exclude: string[], search: string }} ViewConfig
  *   (`exclude` lists the field ids whose filter hides matching tasks instead of keeping them.)
- * @typedef {{ id: string, name: string, config: ViewConfig }} SavedView
- * @typedef {{ version: number, updatedAt: string, fields: Field[], tasks: Task[], views: SavedView[] }} Data
+ * @typedef {{ id: string, name: string, config: ViewConfig, kind?: 'notes' }} SavedView
+ *   (`kind: 'notes'` for a view on the Notes side; task views have no kind.)
+ * @typedef {{ version: number, updatedAt: string, fields: Field[], tasks: Task[], views: SavedView[],
+ *   notes: import('./notes.js').Note[] }} Data
+ *   (`notes` live in their own files, never in todos.json: see store.js.)
  */
 
 export const FIELD_TYPES = /** @type {const} */ (['select', 'date', 'text']);
@@ -75,6 +78,7 @@ export function createDefaultData() {
     ],
     tasks: [],
     views: [],
+    notes: [],
   };
 }
 
@@ -145,10 +149,10 @@ export function normalizeData(raw) {
   const views = Array.isArray(input.views)
     ? input.views
         .filter((v) => v && typeof v.id === 'string')
-        .map((v) => ({ id: v.id, name: str(v.name, 'View'), config: normalizeViewConfig(v.config) }))
+        .map((v) => ({ id: v.id, name: str(v.name, 'View'), config: normalizeViewConfig(v.config), ...(v.kind === 'notes' ? { kind: 'notes' } : {}) }))
     : [];
 
-  return { version: SCHEMA_VERSION, updatedAt: str(input.updatedAt, base.updatedAt), fields, tasks, views };
+  return { version: SCHEMA_VERSION, updatedAt: str(input.updatedAt, base.updatedAt), fields, tasks, views, notes: [] };
 }
 
 /**
@@ -188,6 +192,9 @@ function normalizeValues(raw, fields) {
 
 // ---- Fields -------------------------------------------------------------
 
+/** Everything that has field values: tasks and notes. @param {Data} data */
+const itemsOf = (data) => [...data.tasks, ...(data.notes ?? [])];
+
 /** @param {Data} data @param {string} id */
 export function getField(data, id) {
   return data.fields.find((f) => f.id === id);
@@ -217,7 +224,7 @@ export function setFieldMultiple(data, fieldId, multiple) {
   if (!field || !canBeMultiple(field)) return;
   if (multiple) field.multiple = true;
   else delete field.multiple;
-  for (const task of data.tasks) {
+  for (const task of itemsOf(data)) {
     const current = valuesOf(task, fieldId);
     if (!current.length) continue;
     task.values[fieldId] = multiple ? current : current[0];
@@ -229,7 +236,7 @@ export function removeField(data, fieldId) {
   const field = getField(data, fieldId);
   if (!field || field.builtin) return false;
   data.fields = data.fields.filter((f) => f.id !== fieldId);
-  for (const task of data.tasks) delete task.values[fieldId];
+  for (const task of itemsOf(data)) delete task.values[fieldId];
   return true;
 }
 
@@ -276,7 +283,7 @@ export function removeOption(data, fieldId, optionId) {
   const field = getField(data, fieldId);
   if (!field) return;
   field.options = field.options.filter((o) => o.id !== optionId);
-  for (const task of data.tasks) {
+  for (const task of itemsOf(data)) {
     if (valuesOf(task, fieldId).includes(optionId)) setValue(data, task, fieldId, valuesOf(task, fieldId).filter((v) => v !== optionId));
   }
 }
@@ -411,9 +418,11 @@ export function removeSubtask(task, subtaskId) {
 
 // ---- Saved views --------------------------------------------------------
 
-/** @param {Data} data @param {string} name @param {ViewConfig} config */
-export function addView(data, name, config) {
+/** @param {Data} data @param {string} name @param {ViewConfig} config @param {'tasks' | 'notes'} [side] */
+export function addView(data, name, config, side = 'tasks') {
+  /** @type {SavedView} */
   const view = { id: uid(), name: name.trim() || 'My view', config: structuredClone(config) };
+  if (side === 'notes') view.kind = 'notes';
   data.views.push(view);
   return view;
 }

@@ -2,7 +2,7 @@
 
 import { todayISO } from './dates.js';
 import { addView, defaultViewConfig, normalizeViewConfig, updateView } from './model.js';
-import { BUILTIN_VIEWS } from './query.js';
+import { viewsOf } from './query.js';
 import { createStore } from './store.js';
 import { fill, icon } from './ui/dom.js';
 import { openFieldsDialog } from './ui/fields-dialog.js';
@@ -11,6 +11,8 @@ import { setupQuickAdd } from './ui/quick-add.js';
 import { renderBanner, renderSidebar } from './ui/sidebar.js';
 import { openTaskPanel, refreshTaskPanel } from './ui/task-panel.js';
 import { renderTasks } from './ui/task-list.js';
+import { createNote, renderNotes } from './ui/note-list.js';
+import { flushNotePanel, openNotePanel, openNoteId, refreshNotePanel } from './ui/note-panel.js';
 import { renderFilters, renderGroupControl, renderLayoutSwitch, renderViewActions } from './ui/toolbar.js';
 
 const UI_KEY = 'simple-todo:ui';
@@ -18,22 +20,38 @@ const $ = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
 
 const store = createStore();
 
-/** View state is a per-browser convenience, so it lives in localStorage, not in the data file. */
+/**
+ * View state is a per-browser convenience, so it lives in localStorage, not in the data file.
+ * `side` is Tasks or Notes; `viewId`/`config` are the current side's, and `sides` remembers both.
+ * @typedef {import('./query.js').Side} Side
+ * @typedef {{ viewId: string, config: import('./model.js').ViewConfig }} SideState
+ * @type {{ side: Side, viewId: string, config: import('./model.js').ViewConfig, sides: Record<Side, SideState> }}
+ */
 const ui = loadUi();
 
 function loadUi() {
+  const fresh = (viewId) => ({ viewId, config: defaultViewConfig() });
+  /** @param {any} s @param {string} fallback */
+  const side = (s, fallback) => (s?.config ? { viewId: s.viewId ?? fallback, config: { ...normalizeViewConfig(s.config), search: '' } } : fresh(fallback));
+  /** @type {Record<Side, SideState>} */
+  let sides = { tasks: fresh('all'), notes: fresh('all-notes') };
+  let current = /** @type {Side} */ ('tasks');
   try {
     const saved = JSON.parse(localStorage.getItem(UI_KEY) ?? 'null');
-    if (saved?.config) return { viewId: saved.viewId ?? 'all', config: { ...normalizeViewConfig(saved.config), search: '' } };
+    // Before notes, the saved state was just the tasks side: { viewId, config }.
+    if (saved?.sides) sides = { tasks: side(saved.sides.tasks, 'all'), notes: side(saved.sides.notes, 'all-notes') };
+    else if (saved?.config) sides.tasks = side(saved, 'all');
+    if (saved?.side === 'notes') current = 'notes';
   } catch {
     /* ignore */
   }
-  return { viewId: 'all', config: defaultViewConfig() };
+  return { side: current, ...sides[current], sides };
 }
 
 function saveUi() {
+  ui.sides[ui.side] = { viewId: ui.viewId, config: ui.config };
   try {
-    localStorage.setItem(UI_KEY, JSON.stringify(ui));
+    localStorage.setItem(UI_KEY, JSON.stringify({ side: ui.side, sides: ui.sides }));
   } catch {
     /* ignore */
   }
@@ -52,9 +70,21 @@ const ctx = {
     render();
   },
 
+  /** Switches between Tasks and Notes, each keeping its own view, filters and layout. @param {Side} side */
+  setSide(side) {
+    if (side === ui.side) return;
+    saveUi();
+    const next = ui.sides[side];
+    Object.assign(ui, { side, viewId: next.viewId, config: { ...next.config, search: ui.config.search } });
+    saveUi();
+    closeSidebar();
+    render();
+  },
+
   /** @param {string} viewId */
   selectView(viewId) {
-    const view = [...BUILTIN_VIEWS, ...store.data.views].find((v) => v.id === viewId) ?? BUILTIN_VIEWS[0];
+    const views = viewsOf(store.data, ui.side);
+    const view = views.find((v) => v.id === viewId) ?? views[0];
     ui.viewId = view.id;
     // Search and "Show completed tasks" carry over between views.
     ui.config = { ...normalizeViewConfig(structuredClone(view.config)), search: ui.config.search, showCompleted: ui.config.showCompleted };
@@ -63,15 +93,16 @@ const ctx = {
     render();
   },
 
-  /** The selected view (built-in or saved). */
+  /** The selected view (built-in or saved) of the current side. */
   activeView() {
-    return [...BUILTIN_VIEWS, ...store.data.views].find((v) => v.id === ui.viewId) ?? BUILTIN_VIEWS[0];
+    const views = viewsOf(store.data, ui.side);
+    return views.find((v) => v.id === ui.viewId) ?? views[0];
   },
 
   /** Saves the current filters/grouping/layout as a new view and switches to it. @param {string} name */
   saveAsView(name) {
     let id = '';
-    store.update((data) => (id = addView(data, name, { ...ui.config, search: '', showCompleted: false }).id));
+    store.update((data) => (id = addView(data, name, { ...ui.config, search: '', showCompleted: false }, ui.side).id));
     ctx.selectView(id);
     toast(`Saved view “${name.trim()}”`);
   },
@@ -79,7 +110,7 @@ const ctx = {
   /** Overwrites the selected saved view with the current settings. */
   updateCurrentView() {
     const view = ctx.activeView();
-    if (view.id === 'all') return;
+    if (view.id === viewsOf(store.data, ui.side)[0].id) return;
     store.update((data) => updateView(data, view.id, ui.config));
     toast(`Updated “${view.name}”`);
   },
@@ -87,6 +118,18 @@ const ctx = {
   /** @param {string} taskId */
   openTask(taskId) {
     openTaskPanel($('task-dialog'), ctx, taskId);
+  },
+
+  /** @param {string} noteId @param {{ focusBody?: boolean }} [options] */
+  openNote(noteId, options) {
+    openNotePanel($('note-dialog'), ctx, noteId, options);
+  },
+
+  /** Creates a note from quick-add text (shortcuts set its fields) and opens it. */
+  createNote(text, preset = {}) {
+    const id = createNote(text, ctx, preset);
+    if (id) ctx.openNote(id, { focusBody: true });
+    return id;
   },
 
   openFields() {
@@ -98,42 +141,82 @@ const ctx = {
 };
 
 
+/**
+ * Which control has focus, in terms that survive a re-render: rows and the side switch are rebuilt
+ * on every change, and without this keyboard focus would fall back to the top of the page.
+ */
+function focusMark() {
+  const el = /** @type {HTMLElement | null} */ (document.activeElement);
+  if (!el || el === document.body) return null;
+  const row = /** @type {HTMLElement | null} */ (el.closest('[data-id]'));
+  for (const cls of ['note-pin', 'note-title', 'task-title', 'seg-btn', 'nav-link']) {
+    if (!el.classList.contains(cls)) continue;
+    if (row && el.closest('#tasks')) return `#tasks [data-id="${CSS.escape(row.dataset.id ?? '')}"] .${cls}`;
+    if (el.closest('.side-switch')) return '.side-switch [aria-pressed="true"]';
+    if (el.closest('#sidebar') && cls === 'nav-link') return '#sidebar .nav-link[aria-current="page"]';
+  }
+  return null;
+}
+
 function render() {
+  const mark = focusMark();
   const name = ctx.activeView().name;
+  const notes = ui.side === 'notes';
   document.title = `${name} · TuDú`;
+  document.body.dataset.side = ui.side;
   $('view-title').textContent = name;
+  const input = /** @type {HTMLInputElement} */ ($('quick-add-input'));
+  input.placeholder = notes ? 'Add a note…  ( n )' : 'Add a task…  ( q )';
+  $('quick-add-label').textContent = notes ? 'Add a note' : 'Add a task';
+  $('quick-add-hint').hidden = notes;
+  $('quick-add-hint-notes').hidden = !notes;
   renderSidebar($('sidebar'), ctx);
   renderViewActions($('view-actions'), ctx);
   renderLayoutSwitch($('layout-switch'), ctx);
   renderFilters($('filters'), ctx);
   renderGroupControl($('group-control'), ctx);
   renderBanner($('banner'), ctx);
-  renderTasks($('tasks'), ctx);
+  if (notes) renderNotes($('tasks'), ctx);
+  else renderTasks($('tasks'), ctx);
+  if (mark && document.activeElement === document.body) /** @type {HTMLElement | null} */ (document.querySelector(mark))?.focus();
 }
 
 let toastTimer = 0;
+/** The latest Undo, also reachable with ⌘Z / Ctrl+Z until another change replaces it. */
+let lastUndo = /** @type {(() => void) | null} */ (null);
 /**
- * Shows a short message, optionally with one action such as Undo.
+ * Shows a short message, optionally with one action such as Undo. A message with an action stays
+ * while the pointer or focus is on it, and its action also runs with ⌘Z.
  * @param {string} message @param {{ label: string, onClick: () => void }} [action]
  */
 function toast(message, action) {
   const el = $('toast');
   const hide = () => el.classList.remove('show');
+  const start = () => {
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(hide, action ? 8000 : 2500);
+  };
   fill(el, message);
+  lastUndo = null;
   if (action) {
+    const run = () => {
+      lastUndo = null;
+      action.onClick();
+      hide();
+    };
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'toast-action';
     button.textContent = action.label;
-    button.addEventListener('click', () => {
-      action.onClick();
-      hide();
-    });
+    button.setAttribute('aria-keyshortcuts', 'Meta+Z Control+Z');
+    button.addEventListener('click', run);
     el.append(button);
+    if (action.label === 'Undo') lastUndo = run;
   }
+  el.onmouseenter = el.onfocusin = () => clearTimeout(toastTimer);
+  el.onmouseleave = el.onfocusout = start;
   el.classList.add('show');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(hide, action ? 5000 : 2500);
+  start();
 }
 
 // ---- Quick add -------------------------------------------------------------
@@ -148,7 +231,8 @@ const search = /** @type {HTMLInputElement} */ ($('search'));
 search.value = ui.config.search;
 search.addEventListener('input', () => {
   ui.config.search = search.value;
-  renderTasks($('tasks'), ctx);
+  if (ui.side === 'notes') renderNotes($('tasks'), ctx);
+  else renderTasks($('tasks'), ctx);
 });
 
 // ---- Mobile sidebar -------------------------------------------------------
@@ -177,6 +261,12 @@ document.addEventListener('keydown', (event) => {
     search.dispatchEvent(new Event('input'));
     return;
   }
+  // ⌘Z / Ctrl+Z outside a text field: the latest Undo (delete, complete, created tasks).
+  if (!typing && lastUndo && (event.metaKey || event.ctrlKey) && !event.shiftKey && event.key.toLowerCase() === 'z') {
+    event.preventDefault();
+    lastUndo();
+    return;
+  }
   if (typing || event.metaKey || event.ctrlKey || event.altKey || document.querySelector('dialog[open]')) return;
   if (event.key === 'q' || event.key === 'n') {
     event.preventDefault();
@@ -197,15 +287,23 @@ store.subscribe((reason) => {
   }
   render();
   refreshTaskPanel($('task-dialog'), ctx);
+  refreshNotePanel($('note-dialog'), ctx);
 });
+
+// Notes added or changed by other apps (Obsidian, a transcription tool…) show up on return.
+window.addEventListener('focus', () => void store.rescanNotes(openNoteId($('note-dialog'))));
 
 // Shadow under the fixed top area once the tasks start scrolling beneath it.
 const main = /** @type {HTMLElement} */ (document.querySelector('.main'));
 main.addEventListener('scroll', () => main.classList.toggle('scrolled', main.scrollTop > 0), { passive: true });
 
-// Write immediately when the tab is hidden or closed.
-document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && store.flush());
-window.addEventListener('pagehide', () => store.flush());
+// Write immediately when the tab is hidden or closed (an open note sends its last keystrokes first).
+const flushAll = () => {
+  flushNotePanel();
+  store.flush();
+};
+document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && flushAll());
+window.addEventListener('pagehide', flushAll);
 
 // Re-render at midnight-ish so "Today" stays correct when the app stays open.
 let lastDay = ctx.today();

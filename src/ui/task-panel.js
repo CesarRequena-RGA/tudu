@@ -105,7 +105,7 @@ function build(dialog, ctx) {
   );
 }
 
-function fieldRow(field, task, edit, ctx) {
+export function fieldRow(field, task, edit, ctx) {
   const id = `field-${field.id}`;
   const value = task.values[field.id] ?? '';
   let control;
@@ -300,7 +300,7 @@ function subtaskSection(task, edit) {
 }
 
 /** Makes a textarea grow with its content. @param {HTMLElement} textarea */
-function autoGrow(textarea) {
+export function autoGrow(textarea) {
   const resize = () => {
     textarea.style.height = 'auto';
     textarea.style.height = `${textarea.scrollHeight}px`;

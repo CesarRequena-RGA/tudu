@@ -1,12 +1,18 @@
 // Where data lives.
-//  1. A folder the user picks (File System Access API, Chromium browsers): todos.json in that folder.
-//  2. A copy in this browser's localStorage, always kept up to date. It is a safety net for the
-//     moment between a change and the file write, and the only storage in other browsers.
+//  1. A folder the user picks (File System Access API, Chromium browsers): todos.json in that folder,
+//     and notes as Markdown files in its notes/ subfolder (images in notes/attachments/).
+//  2. A copy of the tasks in this browser's localStorage, always kept up to date. It is a safety net
+//     for the moment between a change and the file write, and the only storage in other browsers.
+//     Without a folder, notes are kept in localStorage too, and their images in IndexedDB.
+
+import { ATTACHMENTS_DIR, NOTES_DIR } from './notes.js';
 
 const FILE_NAME = 'todos.json';
 const LOCAL_KEY = 'simple-todo:data';
+const LOCAL_NOTES_KEY = 'simple-todo:notes';
 const DB_NAME = 'simple-todo';
 const DB_STORE = 'handles';
+const DB_IMAGES = 'attachments';
 const HANDLE_KEY = 'folder';
 
 export const folderSupported = typeof window !== 'undefined' && 'showDirectoryPicker' in window;
@@ -15,18 +21,22 @@ export const folderSupported = typeof window !== 'undefined' && 'showDirectoryPi
 
 function openDb() {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, 1);
-    request.onupgradeneeded = () => request.result.createObjectStore(DB_STORE);
+    const request = indexedDB.open(DB_NAME, 2);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(DB_STORE)) db.createObjectStore(DB_STORE);
+      if (!db.objectStoreNames.contains(DB_IMAGES)) db.createObjectStore(DB_IMAGES);
+    };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
 }
 
-async function idb(mode, action) {
+async function idb(mode, action, storeName = DB_STORE) {
   const db = await openDb();
   try {
     return await new Promise((resolve, reject) => {
-      const request = action(db.transaction(DB_STORE, mode).objectStore(DB_STORE));
+      const request = action(db.transaction(storeName, mode).objectStore(storeName));
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
@@ -89,6 +99,141 @@ export async function writeFolder(handle, data) {
   await writable.close();
 }
 
+// ---- Notes in the folder -------------------------------------------------
+
+/** @param {FileSystemDirectoryHandle} handle @param {boolean} create */
+async function notesDir(handle, create) {
+  try {
+    return await handle.getDirectoryHandle(NOTES_DIR, { create });
+  } catch (error) {
+    if (error?.name === 'NotFoundError') return null;
+    throw error;
+  }
+}
+
+/**
+ * The Markdown files in notes/, without reading them yet (the caller reads only what changed).
+ * @param {FileSystemDirectoryHandle} handle
+ * @returns {Promise<{ name: string, file: File }[]>}
+ */
+export async function listNoteFiles(handle) {
+  const dir = await notesDir(handle, false);
+  if (!dir) return [];
+  const files = [];
+  for await (const [name, entry] of /** @type {any} */ (dir).entries()) {
+    if (entry.kind === 'file' && /\.md$/i.test(name) && !name.startsWith('.')) files.push({ name, file: await entry.getFile() });
+  }
+  return files;
+}
+
+/**
+ * Writes a note file (atomically, like todos.json). Returns the file's new modified time.
+ * @param {FileSystemDirectoryHandle} handle @param {string} name @param {string} text
+ */
+export async function writeNoteFile(handle, name, text) {
+  const dir = /** @type {FileSystemDirectoryHandle} */ (await notesDir(handle, true));
+  const fileHandle = await dir.getFileHandle(name, { create: true });
+  const writable = await fileHandle.createWritable();
+  await writable.write(text);
+  await writable.close();
+  return (await fileHandle.getFile()).lastModified;
+}
+
+/** @param {FileSystemDirectoryHandle} handle @param {string} name */
+export async function deleteNoteFile(handle, name) {
+  const dir = await notesDir(handle, false);
+  try {
+    await dir?.removeEntry(name);
+  } catch (error) {
+    if (error?.name !== 'NotFoundError') throw error;
+  }
+}
+
+/** @param {FileSystemDirectoryHandle} handle @param {boolean} create */
+async function attachmentsDir(handle, create) {
+  const dir = await notesDir(handle, create);
+  if (!dir) return null;
+  try {
+    return await dir.getDirectoryHandle(ATTACHMENTS_DIR, { create });
+  } catch (error) {
+    if (error?.name === 'NotFoundError') return null;
+    throw error;
+  }
+}
+
+/** Names of the files in notes/attachments/. @param {FileSystemDirectoryHandle} handle */
+export async function listAttachments(handle) {
+  const dir = await attachmentsDir(handle, false);
+  const names = new Set();
+  if (!dir) return names;
+  for await (const name of /** @type {any} */ (dir).keys()) names.add(name);
+  return names;
+}
+
+/** @param {FileSystemDirectoryHandle} handle @param {string} name @param {Blob} blob */
+export async function writeAttachment(handle, name, blob) {
+  const dir = /** @type {FileSystemDirectoryHandle} */ (await attachmentsDir(handle, true));
+  const fileHandle = await dir.getFileHandle(name, { create: true });
+  const writable = await fileHandle.createWritable();
+  await writable.write(blob);
+  await writable.close();
+}
+
+/** @param {FileSystemDirectoryHandle} handle @param {string} name @returns {Promise<File | null>} */
+export async function readAttachment(handle, name) {
+  try {
+    const dir = await attachmentsDir(handle, false);
+    return dir ? await (await dir.getFileHandle(name)).getFile() : null;
+  } catch {
+    return null;
+  }
+}
+
+// ---- Notes in this browser (no folder) ---------------------------------------
+
+/** @returns {{ name: string, text: string }[]} */
+export function readLocalNotes() {
+  try {
+    const list = JSON.parse(localStorage.getItem(LOCAL_NOTES_KEY) ?? '[]');
+    return Array.isArray(list) ? list.filter((n) => n && typeof n.name === 'string' && typeof n.text === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+/** @param {{ name: string, text: string }[]} files */
+export function writeLocalNotes(files) {
+  try {
+    if (files.length) localStorage.setItem(LOCAL_NOTES_KEY, JSON.stringify(files));
+    else localStorage.removeItem(LOCAL_NOTES_KEY);
+  } catch (error) {
+    throw new Error(error?.name === 'QuotaExceededError' ? 'This browser’s storage is full' : 'Could not save notes in this browser');
+  }
+}
+
+/** @param {string} name @param {Blob} blob */
+export async function putLocalAttachment(name, blob) {
+  await idb('readwrite', (s) => s.put(blob, name), DB_IMAGES);
+}
+
+/** @param {string} name @returns {Promise<Blob | null>} */
+export async function getLocalAttachment(name) {
+  try {
+    return (await idb('readonly', (s) => s.get(name), DB_IMAGES)) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** @returns {Promise<Set<string>>} */
+export async function listLocalAttachments() {
+  try {
+    return new Set(await idb('readonly', (s) => s.getAllKeys(), DB_IMAGES));
+  } catch {
+    return new Set();
+  }
+}
+
 // ---- localStorage --------------------------------------------------------
 
 export function readLocal() {
@@ -111,7 +256,7 @@ export function writeLocal(data) {
 
 // ---- Export / import -----------------------------------------------------
 
-/** @param {object} data */
+/** @param {object} data what to export (tasks data, plus note files as { name, text }) */
 export function exportFile(data) {
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
   const link = Object.assign(document.createElement('a'), {

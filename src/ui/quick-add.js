@@ -1,5 +1,5 @@
-// The quick-add box: creates tasks from one line, with suggestions while typing shortcuts.
-// Pasting several lines offers to create one task per line.
+// The quick-add box: creates tasks (or, on the Notes side, notes) from one line, with suggestions
+// while typing shortcuts. Pasting several lines offers to create one task per line.
 
 import { applySuggestion, suggestionsFor, tokenAtCaret } from '../autocomplete.js';
 import { addTask, ensureOption, getField, removeTask } from '../model.js';
@@ -117,6 +117,13 @@ export function setupQuickAdd(form, input, ctx) {
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     close();
+    if (ctx.ui.side === 'notes') {
+      if (!input.value.trim()) return;
+      const text = input.value;
+      input.value = '';
+      ctx.createNote(text);
+      return;
+    }
     createTask(input.value, ctx);
     input.value = '';
   });
@@ -178,6 +185,7 @@ function setupPaste(form, input, ctx) {
   }
 
   input.addEventListener('paste', (event) => {
+    if (ctx.ui.side === 'notes') return; // a note's title is one line: paste normally
     const text = event.clipboardData?.getData('text/plain') ?? '';
     const lines = splitPastedLines(text);
     if (lines.length < 2) return; // a single line pastes normally
@@ -229,14 +237,17 @@ export function createTask(text, ctx, preset = {}) {
 
 /**
  * Creates several tasks in one save, keeping their order (the first line ends up on top).
- * @param {string[]} texts @returns {string[]} ids of the created tasks
+ * @param {string[]} texts
+ * @param {Record<string, string | string[]>} [preset]
+ * @param {{ description?: string, fromView?: boolean }} [options] fromView: also take the current view's filter values
+ * @returns {string[]} ids of the created tasks
  */
-export function createTasks(texts, ctx, preset = {}) {
+export function createTasks(texts, ctx, preset = {}, options = {}) {
   const ids = [];
   ctx.store.update((data) => {
     // New tasks go on top, so add from the last line up.
     for (const text of [...texts].reverse()) {
-      const id = addParsedTask(data, text, ctx, preset);
+      const id = addParsedTask(data, text, ctx, preset, options);
       if (id) ids.push(id);
     }
   });
@@ -244,10 +255,23 @@ export function createTasks(texts, ctx, preset = {}) {
 }
 
 /** Parses one line of quick-add text and adds it. @returns {string | null} the new task id */
-function addParsedTask(data, text, ctx, preset) {
+function addParsedTask(data, text, ctx, preset, { description = '', fromView = true } = {}) {
+  const parsed = quickAddValues(data, text, ctx, preset, fromView);
+  if (!parsed.title) return null;
+  return addTask(data, { title: parsed.title, description, values: parsed.values }).id;
+}
+
+/**
+ * The title and field values of a line of quick-add text (#project @owner !importance ^deadline).
+ * Shortcuts add to `preset` values (or replace them for single-value fields); unknown project and
+ * owner names are created. With fromView, the current view's single filter values are added too,
+ * so a new item doesn't vanish from the view it was added in.
+ * @param {import('../model.js').Data} data @param {string} text
+ * @param {Record<string, string | string[]>} preset @param {boolean} fromView
+ */
+export function quickAddValues(data, text, ctx, preset = {}, fromView = true) {
   const { ui } = ctx;
   const parsed = parseQuickAdd(text, ctx.today());
-  if (!parsed.title) return null;
   /** @type {Record<string, string | string[]>} */
   const values = { ...preset };
   for (const [fieldId, labels] of [['project', parsed.projects], ['owner', parsed.owners]]) {
@@ -255,16 +279,17 @@ function addParsedTask(data, text, ctx, preset) {
     // A single-value field keeps the last one typed.
     if (!ids.length) continue;
     const multiple = getField(data, fieldId)?.multiple;
-    values[fieldId] = multiple ? [...new Set([...(preset[fieldId] ? [preset[fieldId]] : []), ...ids])] : ids[ids.length - 1];
+    values[fieldId] = multiple ? [...new Set([...[preset[fieldId] ?? []].flat(), ...ids])] : ids[ids.length - 1];
   }
   if (parsed.importance && getField(data, 'importance')?.options.some((o) => o.id === parsed.importance)) values.importance = parsed.importance;
   if (parsed.deadline) values.deadline = parsed.deadline;
-  // New tasks pick up the values the current view filters on, so they don't vanish from view.
-  for (const [fieldId, selected] of Object.entries(ui.config.filters)) {
-    const field = getField(data, fieldId);
-    if (ui.config.exclude?.includes(fieldId)) continue;
-    if (field?.type === 'select' && selected.length === 1 && !values[fieldId] && selected[0] !== NONE) values[fieldId] = selected[0];
+  if (fromView) {
+    for (const [fieldId, selected] of Object.entries(ui.config.filters)) {
+      const field = getField(data, fieldId);
+      if (ui.config.exclude?.includes(fieldId)) continue;
+      if (field?.type === 'select' && selected.length === 1 && !values[fieldId] && selected[0] !== NONE) values[fieldId] = selected[0];
+    }
+    if (ui.config.filters.deadline?.includes('today') && !ui.config.exclude?.includes('deadline') && !values.deadline) values.deadline = ctx.today();
   }
-  if (ui.config.filters.deadline?.includes('today') && !ui.config.exclude?.includes('deadline') && !values.deadline) values.deadline = ctx.today();
-  return addTask(data, { title: parsed.title, values }).id;
+  return { title: parsed.title, values };
 }

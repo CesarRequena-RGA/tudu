@@ -5,7 +5,7 @@
 
 import { BUCKETS } from '../dates.js';
 import { sameViewConfig } from '../model.js';
-import { NONE, activeFilterCount, groupableFields } from '../query.js';
+import { NONE, activeFilterCount, groupableFields, viewsOf } from '../query.js';
 import { fill, h, icon } from './dom.js';
 import { closePopover, menuButtonAttrs, openPopover } from './popover.js';
 
@@ -40,7 +40,7 @@ export function renderLayoutSwitch(el, ctx) {
 export function renderViewActions(el, ctx) {
   const view = ctx.activeView();
   if (sameViewConfig(ctx.ui.config, view.config)) return el.replaceChildren();
-  const custom = view.id !== 'all';
+  const custom = view.id !== viewsOf(ctx.store.data, ctx.ui.side)[0].id;
   const dot = () => h('span', { class: 'sep', 'aria-hidden': 'true' }, '·');
   fill(el,
     custom && h('button', { type: 'button', class: 'quiet-link', onclick: () => ctx.updateCurrentView() }, 'Save'),
@@ -59,7 +59,7 @@ export function renderViewActions(el, ctx) {
 export function renderFilters(el, ctx) {
   const { ui, store } = ctx;
 
-  const chips = groupableFields(store.data).map((field) => {
+  const chips = groupableFields(store.data, ui.side).map((field) => {
     const selected = ui.config.filters[field.id] ?? [];
     const choices =
       field.type === 'date'
@@ -95,7 +95,7 @@ export function renderFilters(el, ctx) {
 /** "Group: X" chip with a menu. @param {HTMLElement} el */
 export function renderGroupControl(el, ctx) {
   const { ui, store } = ctx;
-  const fields = groupableFields(store.data);
+  const fields = groupableFields(store.data, ui.side);
   const current = fields.find((f) => f.id === ui.config.groupBy);
   const options = [...(ui.config.layout === 'board' ? [] : [{ value: 'none', label: 'None' }]), ...fields.map((f) => ({ value: f.id, label: f.name }))];
 

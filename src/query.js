@@ -14,10 +14,20 @@ export const NONE = '__none__';
 
 /** Views that always exist in the sidebar. */
 export const BUILTIN_VIEWS = [{ id: 'all', name: 'All tasks', icon: 'inbox', config: defaultViewConfig() }];
+export const BUILTIN_NOTE_VIEWS = [{ id: 'all-notes', name: 'All notes', icon: 'note', config: defaultViewConfig() }];
 
-/** Fields a view can group by: pick-lists and dates. @param {Data} data */
-export function groupableFields(data) {
-  return data.fields.filter((f) => f.type === 'select' || f.type === 'date');
+/** @typedef {'tasks' | 'notes'} Side */
+
+/** The built-in and saved views of one side. @param {Data} data @param {Side} side */
+export function viewsOf(data, side) {
+  return side === 'notes'
+    ? [...BUILTIN_NOTE_VIEWS, ...data.views.filter((v) => v.kind === 'notes')]
+    : [...BUILTIN_VIEWS, ...data.views.filter((v) => v.kind !== 'notes')];
+}
+
+/** Fields a view can group or filter by: pick-lists and dates (notes don't use Deadline). @param {Data} data @param {Side} [side] */
+export function groupableFields(data, side = 'tasks') {
+  return data.fields.filter((f) => (f.type === 'select' || f.type === 'date') && !(side === 'notes' && f.id === 'deadline'));
 }
 
 /**
@@ -31,7 +41,8 @@ function matchesSearch(task, search, data) {
   const optionLabels = data.fields
     .filter((f) => f.type === 'select')
     .flatMap((f) => valuesOf(task, f.id).map((id) => f.options.find((o) => o.id === id)?.label ?? ''));
-  return [task.title, task.description, ...task.subtasks.map((s) => s.title), ...textValues, ...optionLabels].some((text) =>
+  const item = /** @type {any} */ (task); // a task, or a note (body, no subtasks)
+  return [item.title, item.description ?? '', item.body ?? '', ...(item.subtasks ?? []).map((s) => s.title), ...textValues, ...optionLabels].some((text) =>
     text.toLowerCase().includes(q),
   );
 }
@@ -94,18 +105,19 @@ export function groupSkeleton(data, groupBy) {
 /**
  * The main query: filter, group and sort.
  * @param {Data} data @param {ViewConfig} config @param {string} today
- * @param {{ keepEmpty?: boolean }} [options] keepEmpty is used by the board so every column shows.
+ * @param {{ keepEmpty?: boolean, items?: any[], sort?: (items: any[]) => any[] }} [options]
+ *   keepEmpty is used by the board so every column shows. items/sort default to tasks; notes pass their own.
  * @returns {Group[]}
  */
-export function buildGroups(data, config, today, { keepEmpty = false } = {}) {
+export function buildGroups(data, config, today, { keepEmpty = false, items = data.tasks, sort = sortTasks } = {}) {
   const groups = groupSkeleton(data, config.groupBy);
   const field = getField(data, config.groupBy);
-  const visible = data.tasks.filter((t) => matchesView(t, config, data, today));
+  const visible = items.filter((t) => matchesView(t, config, data, today));
   for (const task of visible) {
     const keys = field ? groupKeysOf(task, field, today) : ['all'];
     for (const key of keys) (groups.find((g) => g.key === key) ?? groups[groups.length - 1]).tasks.push(task);
   }
-  for (const group of groups) group.tasks = sortTasks(group.tasks);
+  for (const group of groups) group.tasks = sort(group.tasks);
   return keepEmpty ? groups : groups.filter((g) => g.tasks.length > 0);
 }
 
@@ -123,11 +135,11 @@ export function valueForGroup(data, groupBy, groupKey, today) {
   return groupKey in dates ? { fieldId: field.id, value: dates[groupKey] } : undefined;
 }
 
-/** Number of open tasks a view shows (each task once, even if it's in several groups).
- * @param {Data} data @param {ViewConfig} config @param {string} today */
-export function countTasks(data, config, today) {
+/** Number of open tasks (or notes) a view shows (each once, even if it's in several groups).
+ * @param {Data} data @param {ViewConfig} config @param {string} today @param {any[]} [items] */
+export function countTasks(data, config, today, items = data.tasks) {
   const open = { ...config, showCompleted: false, search: '' };
-  return data.tasks.filter((t) => matchesView(t, open, data, today)).length;
+  return items.filter((t) => matchesView(t, open, data, today)).length;
 }
 
 /** Number of filter values currently selected. @param {ViewConfig} config */

@@ -227,7 +227,7 @@ const rankOf = (order, id) => (order.includes(id) ? order.indexOf(id) : order.le
  * One value, styled by which field it belongs to so each is recognizable at a glance.
  * @param {import('../model.js').Field} field @param {string} value @param {string} today
  */
-function fieldTag(field, value, today) {
+export function fieldTag(field, value, today) {
   if (field.type === 'date') {
     return h(
       'span',

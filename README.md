@@ -1,6 +1,6 @@
 # TuDú
 
-A simple, friendly to-do app that runs in your browser and saves your tasks to **a folder on your computer**. No account, no server, no tracking.
+A simple, friendly to-do app that runs in your browser and saves your tasks and notes to **a folder on your computer**. No account, no server, no tracking.
 
 - Tasks with descriptions and one level of subtasks
 - Built-in fields: **Project**, **Deadline**, **Owner**, **Importance**, plus your own custom fields (pick-list, date or text)
@@ -11,6 +11,7 @@ A simple, friendly to-do app that runs in your browser and saves your tasks to *
 - **List** and **Board** layouts with fixed-width columns. Dragging a card between columns changes its value
 - **All tasks** plus your own saved views. When you change filters, grouping or layout, “Unsaved changes” appears next to the title with Save / Reset
 - Completed tasks disappear (with Undo). Turn on **Show completed tasks** in the sidebar to see them
+- **Notes** next to tasks (Tasks | Notes switch in the sidebar), with the same fields and tags, formatting, pasted screenshots, and checklist items you can turn into tasks. Each note is a Markdown file other apps can open ([details](#notes))
 - Dark mode, keyboard shortcuts, works offline, installable as an app
 
 ## Using it
@@ -40,22 +41,61 @@ While you type a shortcut, a list of suggestions appears (your existing projects
 
 Pasting several lines (from Notes, Notion, Slack, a list…) asks whether to create one task per line; bullets, numbers and `[ ]` checkboxes are removed, and each line keeps its shortcuts.
 
-Keyboard: `q` add a task · `/` search · `Esc` close.
+Keyboard: `q` add a task (`n` on the Notes side) · `/` search · `Esc` close · `⌘Z` undo the last delete or completion.
+
+### Notes
+
+Switch to **Notes** at the top of the sidebar. Each side keeps its own views, filters and layout.
+
+- Type a title in the box (shortcuts like `#ClientX @Ana` set its fields) and press Enter: the note opens, ready to write.
+- Format with the toolbar, or type as you would in Notion: `# ` heading, `- ` bullet, `1. ` numbered, `[] ` or `- [ ] ` checkbox, `> ` quote, `**bold**`, `*italic*`, ⌘B, ⌘I, ⌘K for a link (⌘-click opens it).
+- In the text, `#word` and `@name` (after a space) show your projects and owners; pick one to insert a colored tag and add it to the note's fields. `# ` with a space is still a heading, and `#12`, `C#` or emails are left alone. Esc keeps what you typed as plain text.
+- Paste or drop a screenshot, or use the image button.
+- **Make task** turns the checklist items in the selection (or the line the cursor is on) into tasks, with the note's project and other values.
+- Notes are listed pinned first, then most recently edited. Notes don't use Deadline.
 
 ## Where your data lives
 
 | Place | What |
 |---|---|
-| `todos.json` in your chosen folder | The source of truth. Plain JSON, so it works with Time Machine and iCloud Drive |
-| Browser storage (`localStorage`) | A safety copy, updated instantly. The only storage in Safari/Firefox |
+| `todos.json` in your chosen folder | Tasks, fields and views. Plain JSON, so it works with Time Machine and iCloud Drive |
+| `notes/*.md` in your chosen folder | One Markdown file per note; images in `notes/attachments/` |
+| Browser storage (`localStorage`, IndexedDB) | A safety copy of tasks, updated instantly. Without a folder (and in Safari/Firefox), also your notes and their images |
 
 When both exist, the one changed most recently wins. A multiple-value field stores a list of ids (`"project": ["…", "…"]`); other fields store a single string. **No task data is ever sent anywhere or stored in this repository.** `.gitignore` blocks `todos*.json` as an extra guard.
 
 Avoid editing tasks in two browser windows at the same time: the last save wins.
 
+**Note files** work with Obsidian, Bear, iA Writer, VS Code and other Markdown apps. The header holds the note's fields by label, and keys TuDú doesn't use are left as they were:
+
+```markdown
+---
+id: 7f3a…
+title: Kickoff
+created: 2026-11-28T10:14:00.000Z
+updated: 2026-11-28T10:20:00.000Z
+pinned: false
+project: ClientX          # a list, [ClientX, Home], when the field allows several
+owner: Ana
+---
+
+## Decisions
+- [ ] Send revised brief to @Ana
+![](attachments/kickoff-1.png)
+```
+
+A `.md` file another app puts in `notes/` (with or without a header) shows up when you come back to the TuDú window, and isn't changed until you edit it. Syntax the editor doesn't support (`[[wikilinks]]`, footnotes, callouts, HTML) is shown greyed out and saved back exactly as written. Export includes note text, not images. Spec: [docs/specs/notes.md](docs/specs/notes.md).
+
 ## Development
 
-Requirements: Node.js 20+ (only for the dev server and tests; the app itself has **no dependencies** and no build step).
+Requirements: Node.js 20+ (only for the dev server and tests; the app itself has **no runtime dependencies** and no build step).
+
+The note editor is [Tiptap](https://tiptap.dev) (MIT), prebuilt into `vendor/editor.js` and committed, so the app runs as-is. Only rebuild it after changing `editor/index.js` or updating its packages:
+
+```bash
+npm install            # dev dependencies (Tiptap, esbuild), 3-day release cooldown in .npmrc
+npm run build:editor   # editor/index.js → vendor/editor.js (fails on a non-permissive license)
+```
 
 ```bash
 npm start        # http://localhost:8080
@@ -80,10 +120,15 @@ src/
   paste.js            Split pasted text into task lines (pure)
   emoji-data.js       Generated Unicode emoji list (scripts/build-emoji.js)
   emoji-search.js     Emoji search by name (pure)
-  storage.js          Folder (File System Access API), localStorage, export/import
-  store.js            State, change notifications, debounced saving
+  notes.js            Notes as Markdown files: read/write, file and image names (pure)
+  frontmatter.js      YAML header of note files, keeping other apps' keys (pure)
+  storage.js          Folder (File System Access API), localStorage, IndexedDB, export/import
+  store.js            State, change notifications, debounced saving; notes saved file by file
   app.js              Wiring, keyboard shortcuts
-  ui/                 Rendering (drag.js: pointer-based drag to reorder): sidebar, toolbar/filters, quick add, task list/board, task panel, fields dialog
+  ui/                 Rendering (drag.js: pointer-based drag to reorder): sidebar, toolbar/filters, quick add, task list/board, task panel, note list, note panel, fields dialog
+editor/index.js       Note editor source (Tiptap), built into vendor/editor.js
+vendor/editor.js      Prebuilt editor, loaded when a note opens (generated: don't edit)
+docs/specs/           Feature specs
 tests/                Unit tests for the pure modules
 ```
 
@@ -100,5 +145,5 @@ Every push to `main` runs `npm run check` and deploys to **GitHub Pages** via `.
 - **Owner:** Cesar Requena.
 - **Data:** personal tasks, stored only on the user's machine. The public repo contains code only.
 - **Variables / secrets:** none.
-- **Dependencies:** none at runtime or dev time. `.npmrc` sets a 3-day release-age cooldown in case any are added later.
+- **Dependencies:** none at runtime. Dev only: Tiptap (MIT) and esbuild, to build `vendor/editor.js`; `.npmrc` sets a 3-day release-age cooldown.
 - **Recovery:** your data is a plain JSON file. Back it up with Time Machine/iCloud, or **Export**. To roll back the app, revert the commit on `main`; the deploy reruns.

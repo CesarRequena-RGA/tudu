@@ -1,0 +1,172 @@
+// Renders notes as a list or a board (no drag: notes are ordered pinned first, then by last edit).
+
+import { valuesOf } from '../model.js';
+import { addNote, excerpt, noteFields, removeNote, sortNotes } from '../notes.js';
+import { activeFilterCount, buildGroups, valueForGroup } from '../query.js';
+import { fill, h, icon } from './dom.js';
+import { quickAddValues } from './quick-add.js';
+import { fieldTag } from './task-list.js';
+
+/** @param {HTMLElement} el */
+export function renderNotes(el, ctx) {
+  const { store, ui } = ctx;
+  const config = ui.config;
+  const today = ctx.today();
+  const board = config.layout === 'board';
+  const groups = buildGroups(store.data, config, today, { keepEmpty: board, items: store.data.notes, sort: sortNotes });
+  const total = groups.reduce((n, g) => n + g.tasks.length, 0);
+
+  el.className = board ? 'board notes' : 'list notes';
+
+  if (!board && total === 0) {
+    const filtered = activeFilterCount(config) > 0 || config.search;
+    fill(el,
+      h(
+        'div',
+        { class: 'empty' },
+        h('p', { class: 'empty-title' }, filtered ? 'No notes match' : 'No notes yet'),
+        h('p', { class: 'muted' }, filtered ? 'Try removing a filter or changing the search.' : 'Add one above: type a title and press Enter. Press n anytime to jump there.'),
+      ),
+    );
+    return;
+  }
+
+  const showHeaders = config.groupBy !== 'none';
+  fill(el,
+    ...groups.map((group) => {
+      const notes = h('ul', { class: 'note-list' }, group.tasks.map((note) => renderNote(note, ctx, group.key)));
+      if (board) {
+        return h(
+          'section',
+          { class: 'column', 'aria-label': group.label },
+          h('h2', { class: 'column-header' }, group.color && h('span', { class: 'dot', style: { background: group.color } }), group.label, h('span', { class: 'count' }, group.tasks.length)),
+          notes,
+          groupAddForm(group, ctx),
+        );
+      }
+      return h(
+        'section',
+        { class: 'group', 'aria-label': showHeaders ? group.label : null },
+        showHeaders &&
+          h('h2', { class: 'group-header group-header-static' }, group.color && h('span', { class: 'dot', style: { background: group.color } }), group.label, h('span', { class: 'count' }, group.tasks.length)),
+        notes,
+        showHeaders && groupAddForm(group, ctx),
+      );
+    }),
+  );
+}
+
+/** "+ Add note" at the end of a group: the new note gets that group's value. */
+function groupAddForm(group, ctx) {
+  const target = valueForGroup(ctx.store.data, ctx.ui.config.groupBy, group.key, ctx.today());
+  if (!target) return null;
+  const id = `add-note-${ctx.ui.config.layout}-${group.key}`;
+  return h(
+    'form',
+    {
+      class: 'group-add',
+      onsubmit: (event) => {
+        event.preventDefault();
+        const input = event.currentTarget.elements.title;
+        if (!input.value.trim()) return;
+        ctx.createNote(input.value, target.value ? { [target.fieldId]: target.value } : {});
+        input.value = '';
+      },
+    },
+    h('label', { class: 'visually-hidden', for: id }, `Add note to ${group.label}`),
+    h('input', { id, name: 'title', placeholder: '+ Add note', autocomplete: 'off' }),
+  );
+}
+
+/** @param {import('../notes.js').Note} note */
+function renderNote(note, ctx, groupKey) {
+  const data = ctx.store.data;
+  const today = ctx.today();
+  const board = ctx.ui.config.layout === 'board';
+  const title = note.title || 'Untitled';
+  const text = excerpt(note);
+  const groupBy = ctx.ui.config.groupBy;
+
+  const tags = noteFields(data)
+    .filter((field) => note.values[field.id])
+    .flatMap((field) =>
+      field.type === 'select'
+        ? valuesOf(note, field.id).filter((id) => !(field.id === groupBy && id === groupKey)).map((id) => fieldTag(field, id, today))
+        : [fieldTag(field, /** @type {string} */ (note.values[field.id]), today)],
+    )
+    .filter(Boolean);
+
+  return h(
+    'li',
+    { class: `note${board ? ' card' : ''}${note.pinned ? ' pinned' : ''}`, dataset: { id: note.id } },
+    h(
+      'div',
+      { class: 'note-row' },
+      h(
+        'div',
+        { class: 'note-main' },
+        h('button', { type: 'button', class: 'task-title note-title', onclick: () => ctx.openNote(note.id) }, title),
+        text && h('p', { class: 'note-excerpt' }, text),
+        h('div', { class: 'task-meta' }, tags, h('span', { class: 'meta-item note-edited' }, `Edited ${formatEdited(note.updated, today)}`)),
+      ),
+      h(
+        'button',
+        {
+          type: 'button',
+          class: `icon-btn note-pin${note.pinned ? ' on' : ''}`,
+          'aria-pressed': String(note.pinned), // the state; the name stays "Pin …"
+          'aria-label': `Pin “${title}”`,
+          title: note.pinned ? 'Unpin' : 'Pin to the top',
+          onclick: () => ctx.store.update(() => (note.pinned = !note.pinned)),
+        },
+        icon('pin', 16),
+      ),
+      h('button', { type: 'button', class: 'icon-btn task-delete', 'aria-label': `Delete “${title}”`, onclick: () => deleteNote(note, ctx) }, icon('trash', 16)),
+    ),
+  );
+}
+
+/** "today 14:05", "yesterday", "Nov 3", "Nov 3, 2025". @param {string} iso @param {string} today */
+export function formatEdited(iso, today) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  const day = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  if (day === today) return `today ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+  const yesterday = new Date(`${today}T12:00:00`);
+  yesterday.setDate(yesterday.getDate() - 1);
+  if (day === yesterday.toISOString().slice(0, 10)) return 'yesterday';
+  const sameYear = day.slice(0, 4) === today.slice(0, 4);
+  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(sameYear ? {} : { year: 'numeric' }) });
+}
+
+/** Deletes a note (its file too), with Undo bringing both back. Focus moves to the next note. */
+export function deleteNote(note, ctx) {
+  const copy = structuredClone(note);
+  const rows = [...document.querySelectorAll('#tasks li.note')];
+  const index = rows.findIndex((row) => /** @type {HTMLElement} */ (row).dataset.id === note.id);
+  const neighbour = /** @type {HTMLElement | undefined} */ (rows[index + 1] ?? rows[index - 1])?.dataset.id;
+  ctx.store.update((data) => removeNote(data, note.id));
+  const next = neighbour && document.querySelector(`#tasks li[data-id="${CSS.escape(neighbour)}"] .note-title`);
+  /** @type {HTMLElement | null} */ (next || document.getElementById('view-title'))?.focus();
+  ctx.toast('Note deleted', {
+    label: 'Undo',
+    onClick: () => {
+      ctx.store.update((data) => data.notes.push(copy));
+      /** @type {HTMLElement | null} */ (document.querySelector(`#tasks li[data-id="${CSS.escape(copy.id)}"] .note-title`))?.focus();
+    },
+  });
+}
+
+/**
+ * Creates a note from quick-add text: "Kickoff #ClientX @Ana" → title "Kickoff" with those values.
+ * @param {string} text @param {Record<string, string>} [preset] @returns {string | null} the note id
+ */
+export function createNote(text, ctx, preset = {}) {
+  let id = null;
+  ctx.store.update((data) => {
+    const { title, values } = quickAddValues(data, text, ctx, preset);
+    if (!title) return;
+    id = addNote(data, { title, values }).id;
+  });
+  return id;
+}

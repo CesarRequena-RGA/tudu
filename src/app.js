@@ -12,7 +12,7 @@ import { renderBanner, renderSidebar } from './ui/sidebar.js';
 import { openTaskPanel, refreshTaskPanel } from './ui/task-panel.js';
 import { renderTasks } from './ui/task-list.js';
 import { createNote, renderNotes } from './ui/note-list.js';
-import { closeNote, flushNotePanel, isNoteSelfEdit, keepNoteFocus, openNote, openNoteId, refreshNote } from './ui/note-panel.js';
+import { closeNote, flushNotePanel, isNoteEditing, keepNoteFocus, openNote, openNoteId, refreshNote } from './ui/note-panel.js';
 import { renderFilters, renderGroupControl, renderLayoutSwitch, renderViewActions } from './ui/toolbar.js';
 
 const UI_KEY = 'simple-todo:ui';
@@ -184,13 +184,12 @@ function render() {
   renderBanner($('banner'), ctx);
   $('quick-add-submit').textContent = notes ? 'New note' : 'Add';
   if (notes) {
-    // Typing in the open note saves on each pause; the list doesn't need redrawing for that.
-    if (!isNoteSelfEdit()) {
-      const restore = keepNoteFocus();
-      renderNotes($('tasks'), ctx);
-      refreshNote(ctx);
-      restore?.();
-    }
+    // Changes made in the open note don't touch the other rows: the list isn't redrawn for them
+    // (redrawing would move the open note in the page and take its focus away).
+    const restore = keepNoteFocus();
+    if (!isNoteEditing()) renderNotes($('tasks'), ctx);
+    refreshNote(ctx); // its header and fields (skipped while typing)
+    restore?.();
   } else renderTasks($('tasks'), ctx);
   if (mark && document.activeElement === document.body) /** @type {HTMLElement | null} */ (document.querySelector(mark))?.focus();
 }
@@ -302,8 +301,6 @@ store.subscribe((reason) => {
   }
   render();
   refreshTaskPanel($('task-dialog'), ctx);
-  if (ui.side === 'notes' && isNoteSelfEdit()) return;
-  refreshNote(ctx); // the drawer on the board (the list refreshes its open note itself)
 });
 
 // Notes added or changed by other apps (Obsidian, a transcription tool…) show up on return.

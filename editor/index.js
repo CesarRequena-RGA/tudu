@@ -9,6 +9,7 @@
 //   - #word and @word are tags (Obsidian-style); "# " at the start of a line is a heading.
 
 import { Editor, Extension, InputRule, Node } from '@tiptap/core';
+import Document from '@tiptap/extension-document';
 import Image from '@tiptap/extension-image';
 import Link from '@tiptap/extension-link';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
@@ -19,6 +20,22 @@ import { Markdown } from '@tiptap/markdown';
 import { PluginKey } from '@tiptap/pm/state';
 import StarterKit from '@tiptap/starter-kit';
 import Suggestion from '@tiptap/suggestion';
+
+// ---- The title: the note's first line ---------------------------------------------
+// It's edited as the first line of the text but saved apart (the file's header and name), so the
+// Markdown body other apps read doesn't repeat it.
+
+const NoteTitle = Node.create({
+  name: 'noteTitle',
+  content: 'text*',
+  marks: '',
+  defining: true,
+  parseHTML: () => [{ tag: 'h1.note-title-line' }],
+  renderHTML: () => ['h1', { class: 'note-title-line' }, 0],
+});
+
+/** The document is always: title, then the body. */
+const NoteDocument = Document.extend({ content: 'noteTitle block+' });
 
 // ---- Tags: #Project and @Owner chips, saved as plain "#ClientX" ------------------
 
@@ -322,9 +339,10 @@ function suggestionPopup(editorDom) {
  * @typedef {{ label: string, insert: string, color?: string, hint?: string, create?: boolean }} SuggestionItem
  * @param {{
  *   element: HTMLElement,
+ *   title: string,
  *   markdown: string,
  *   placeholder?: string,
- *   onChange: (markdown: string) => void,
+ *   onChange: (change: { title: string, body: string }) => void,
  *   suggest: (char: '#' | '@', query: string) => SuggestionItem[],
  *   onTag: (char: '#' | '@', item: SuggestionItem) => void,
  *   tagColor: (char: string, label: string) => string | null,
@@ -351,6 +369,8 @@ export function createNoteEditor(options) {
           pluginKey: suggestionKeys[char],
           char,
           allowSpaces: false,
+          // No tags in the title line.
+          allow: ({ state, range }) => state.doc.resolve(range.from).parent.type.name !== 'noteTitle',
           items: ({ query }) => (!query || isNumber(query) ? [] : options.suggest(char, query)),
           command: ({ editor: ed, range, props }) => {
             options.onTag(char, props); // first, so a new value exists (with its color) when the chip draws
@@ -396,10 +416,11 @@ export function createNoteEditor(options) {
 
   editor = new Editor({
     element: options.element,
-    content: options.markdown,
-    contentType: 'markdown',
     extensions: [
-      StarterKit.configure({ link: false, paragraph: false }), // all six heading levels, so Obsidian's #### stay headings
+      // All six heading levels, so Obsidian's #### stay headings.
+      StarterKit.configure({ link: false, paragraph: false, document: false }),
+      NoteDocument,
+      NoteTitle,
       SafeParagraph,
       BareLink.configure({ openOnClick: false, autolink: true, defaultProtocol: 'https' }),
       Markdown,
@@ -415,7 +436,15 @@ export function createNoteEditor(options) {
       tagSuggestions,
       linkShortcut,
       escape,
-      Placeholder.configure({ placeholder: options.placeholder ?? '' }),
+      Placeholder.configure({
+        showOnlyCurrent: false,
+        // "Title" on an empty first line; the hint on the body while it's a single empty line.
+        placeholder: ({ editor: ed, node, pos }) => {
+          if (node.type.name === 'noteTitle') return 'Title';
+          const doc = ed.state.doc;
+          return doc.childCount === 2 && pos === doc.firstChild.nodeSize ? options.placeholder ?? '' : '';
+        },
+      }),
     ],
     editorProps: {
       attributes: { class: 'note-body', role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Note text', spellcheck: 'true' },
@@ -443,11 +472,32 @@ export function createNoteEditor(options) {
     },
   });
 
+  /** The note as the app stores it: the first line is the title, the rest the Markdown body. */
+  const current = () => {
+    const json = editor.getJSON();
+    const [first, ...rest] = json.content ?? [];
+    const title = (first?.content ?? []).map((t) => t.text ?? '').join('').replace(/\s+/g, ' ').trim();
+    const body = /** @type {any} */ (editor).markdown.serialize({ type: 'doc', content: rest });
+    return { title, body };
+  };
   const emitChange = () => {
     clearTimeout(changeTimer);
     changeTimer = 0;
-    options.onChange(editor.getMarkdown());
+    options.onChange(current());
   };
+
+  // Title line + the parsed body (a body that's empty still gets one line to write in).
+  const parsed = /** @type {any} */ (editor).markdown.parse(options.markdown ?? '');
+  editor.commands.setContent(
+    {
+      type: 'doc',
+      content: [
+        { type: 'noteTitle', content: options.title ? [{ type: 'text', text: options.title }] : [] },
+        ...(parsed.content?.length ? parsed.content : [{ type: 'paragraph' }]),
+      ],
+    },
+    { emitUpdate: false },
+  );
   editor.on('update', () => {
     clearTimeout(changeTimer);
     changeTimer = setTimeout(emitChange, 250);
@@ -544,11 +594,16 @@ export function createNoteEditor(options) {
     focus(where) {
       editor.commands.focus(where ?? null);
     },
+    /** Cursor at the start of the body (the line after the title). */
+    focusBody() {
+      editor.chain().focus().setTextSelection(editor.state.doc.firstChild.nodeSize + 1).run();
+    },
     /** Sends any pending change now (e.g. before closing). */
     flush() {
       if (changeTimer) emitChange();
     },
-    getMarkdown: () => editor.getMarkdown(),
+    /** The body as Markdown (without the title line). */
+    getMarkdown: () => current().body,
     destroy() {
       api.flush();
       editor.destroy();

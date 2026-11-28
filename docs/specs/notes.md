@@ -57,7 +57,15 @@ damaging a file another app owns. Recovery is the user's folder backups (Time Ma
    returns focus to its row. While it's open, rows keep their order (nothing jumps as it's
    edited) and it stays visible even if it no longer matches the search or filters. In the Board
    layout, a note opens in the drawer on the right instead.
-8. The open note shows title, every field tasks have (Deadline included), a formatting toolbar and the body.
+8. The title is the first line of the note's text (shown large); it's still saved apart, in the
+   file's header and name, so the Markdown body doesn't repeat it. The top of the open note
+   shows the title (read-only) and folds the note when clicked, with Pin, Delete and Fold.
+8a. Fields are folded away by default: a line under the title shows the note's values as chips,
+   and "Edit fields" / "Add fields" shows every field tasks have (Deadline included). This
+   browser remembers whether they're shown.
+8b. Hovering or focusing "Make task" shows a tooltip explaining it; it can be hovered, and Esc
+   hides it without folding the note.
+8c. The open note shows a formatting toolbar and the body.
    Toolbar: Heading, Subheading, Bold, Italic, Strikethrough, Link, Bulleted list, Numbered list,
    Checklist, Quote, Image, Make task. Buttons show their on/off state for the cursor position.
 9. Typing shortcuts convert as you type: `# ` heading, `## ` subheading, `- ` bullet,

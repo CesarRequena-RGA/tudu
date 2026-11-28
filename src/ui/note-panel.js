@@ -9,6 +9,7 @@
 
 import { suggestionsFor } from '../autocomplete.js';
 import { ensureOption, getField, toggleValue, valuesOf } from '../model.js';
+import { fieldTag } from './task-list.js';
 import { getNote, noteFields, removeNote, sortNotes } from '../notes.js';
 import { fill, h, icon } from './dom.js';
 import { deleteNote, formatEdited } from './note-list.js';
@@ -26,6 +27,12 @@ import { autoGrow, fieldRow } from './task-panel.js';
 let open = null;
 /** True while the open note itself is saving: the list and the note don't rebuild under the cursor. */
 let selfEdit = false;
+/**
+ * True during any change made from the open note (typing, tags, fields, pin, Make task). The
+ * other rows don't change then, so the list isn't redrawn: redrawing moves the open note in the
+ * page, which takes the focus (and the next keystrokes) away from it.
+ */
+let noteEditing = false;
 /** @type {Promise<any> | null} */
 let editorModule = null;
 
@@ -42,9 +49,20 @@ export function inlineNote() {
   return open?.mode === 'inline' ? open : null;
 }
 
-/** True while a change comes from typing in the open note (the list doesn't need to re-render). */
-export function isNoteSelfEdit() {
-  return selfEdit;
+/** True while a change comes from the open note: the list doesn't need to (and mustn't) redraw. */
+export function isNoteEditing() {
+  return noteEditing;
+}
+
+/** Runs a change made from the open note (see noteEditing). @param {() => void} fn */
+function fromOpenNote(fn) {
+  const was = noteEditing;
+  noteEditing = Boolean(open && open.mode === 'inline');
+  try {
+    fn();
+  } finally {
+    noteEditing = was;
+  }
 }
 
 /** Sends the open editor's last keystrokes to the store (before the tab hides or closes). */
@@ -86,8 +104,24 @@ export function openNote(ctx, noteId, { focusBody = false } = {}) {
     ctx.render(); // the list shows the row expanded, and refreshes the note's header and fields
     root.scrollIntoView({ block: 'nearest' });
   }
-  if (!focusBody) /** @type {HTMLElement | null} */ (root.querySelector('.panel-title'))?.focus();
 }
+
+/** Fields are folded away by default (they take room); this browser remembers if they're shown. */
+const FIELDS_KEY = 'simple-todo:note-fields-shown';
+const fieldsShown = () => {
+  try {
+    return localStorage.getItem(FIELDS_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
+const setFieldsShown = (shown) => {
+  try {
+    localStorage.setItem(FIELDS_KEY, shown ? '1' : '0');
+  } catch {
+    // storage blocked: the choice lasts until reload
+  }
+};
 
 /**
  * Closes (folds) the open note. A new note left empty is discarded.
@@ -115,7 +149,7 @@ export function frozenOrder() {
 function focusOpenNote(focusBody) {
   if (!open) return;
   if (focusBody) open.api?.focus('end');
-  else /** @type {HTMLElement | null} */ (open.root.querySelector('.panel-title'))?.focus();
+  else open.api?.focusBody();
 }
 
 /** The fixed sections of an open note. Refreshes rebuild head, fields and foot, never the editor. */
@@ -123,7 +157,7 @@ function buildParts(root) {
   const parts = {
     title: h('h2', { class: 'visually-hidden', id: root.id === 'note-dialog' ? 'note-dialog-title' : null }),
     head: h('div', { class: 'note-head' }),
-    fields: h('section', { class: 'panel-fields', 'aria-label': 'Fields' }),
+    fields: h('section', { class: 'panel-fields', id: `note-fields-${root.id || 'inline'}`, 'aria-label': 'Fields', hidden: !fieldsShown() }),
     body: h('section', { class: 'note-editor', 'aria-label': 'Note text' }),
     foot: h('p', { class: 'muted small panel-foot' }),
   };
@@ -137,16 +171,19 @@ function buildParts(root) {
  * Pass rebuild=true when the header or fields must change.
  * @param {(data: import('../model.js').Data, note: import('../notes.js').Note) => void} mutate
  */
-function editNote(ctx, noteId, mutate, rebuild = false) {
+function editNote(ctx, noteId, mutate, rebuild = false, { touch = true } = {}) {
   selfEdit = !rebuild;
   try {
-    ctx.store.update((data) => {
-      const live = getNote(data, noteId);
-      if (!live) return;
-      mutate(data, live);
-      live.updated = new Date().toISOString();
-      delete live.draft;
-    });
+    fromOpenNote(() =>
+      ctx.store.update((data) => {
+        const live = getNote(data, noteId);
+        if (!live) return;
+        mutate(data, live);
+        if (!touch) return;
+        live.updated = new Date().toISOString();
+        delete live.draft;
+      }),
+    );
   } finally {
     selfEdit = false;
   }
@@ -160,7 +197,7 @@ function editNote(ctx, noteId, mutate, rebuild = false) {
 export function keepNoteFocus() {
   const root = open?.root;
   const el = /** @type {HTMLElement | null} */ (document.activeElement);
-  if (!open || open.mode !== 'inline' || !root || !el || !root.contains(el)) return null;
+  if (!open || !root || !el || !root.contains(el)) return null;
   const api = open.api;
   if (el.closest('.note-body')) return () => api?.focus();
   if (el.id) {
@@ -193,10 +230,6 @@ export function refreshNote(ctx) {
   parts.title.textContent = `Note: ${title}`;
   if (mode === 'inline') root.setAttribute('aria-label', `Note: ${title}`);
 
-  const oldTitle = /** @type {HTMLTextAreaElement | null} */ (parts.head.querySelector('.panel-title'));
-  const titleHasFocus = Boolean(oldTitle) && document.activeElement === oldTitle;
-  const titleId = `note-title-${mode}`;
-
   const actions = h(
     'div',
     { class: 'panel-header-actions' },
@@ -204,9 +237,11 @@ export function refreshNote(ctx) {
       'button',
       {
         type: 'button',
+        id: `note-pin-${mode}`,
         class: 'btn btn-sm pin-btn',
         'aria-pressed': String(note.pinned), // the state; the name stays "Pin"
-        onclick: () => ctx.store.update(() => (note.pinned = !note.pinned)),
+        // Pinning isn't an edit: it doesn't change "Edited" or the order.
+        onclick: () => editNote(ctx, noteId, (_data, live) => (live.pinned = !live.pinned), true, { touch: false }),
       },
       icon('pin', 14),
       'Pin',
@@ -232,28 +267,48 @@ export function refreshNote(ctx) {
     ),
   );
 
+  // The top shows the title (edited as the text's first line) and folds the note when clicked.
+  const fold = h(
+    'button',
+    {
+      type: 'button',
+      class: 'note-open-title',
+      'aria-expanded': 'true',
+      title: mode === 'inline' ? 'Fold' : 'Close',
+      onclick: () => closeNote(ctx),
+    },
+    h('span', { class: 'note-open-title-text' }, title),
+    h('span', { class: 'visually-hidden' }, mode === 'inline' ? ' (fold)' : ' (close)'),
+  );
+  // One line with the note's values; the full field editors are behind "Fields".
+  const chips = noteFields(ctx.store.data)
+    .filter((field) => note.values[field.id])
+    .flatMap((field) => (field.type === 'select' ? valuesOf(note, field.id) : [/** @type {string} */ (note.values[field.id])]).map((v) => fieldTag(field, v, ctx.today())))
+    .filter(Boolean);
+  const shown = !parts.fields.hidden;
+  const toggle = h(
+    'button',
+    {
+      type: 'button',
+      id: `note-fields-toggle-${mode}`,
+      class: 'quiet-btn note-fields-toggle',
+      'aria-expanded': String(shown),
+      'aria-controls': parts.fields.id,
+      onclick: () => {
+        parts.fields.hidden = !parts.fields.hidden;
+        setFieldsShown(!parts.fields.hidden);
+        toggle.setAttribute('aria-expanded', String(!parts.fields.hidden));
+        toggleLabel.textContent = parts.fields.hidden ? (chips.length ? 'Edit fields' : 'Add fields') : 'Hide fields';
+      },
+    },
+    icon('sliders', 14),
+  );
+  const toggleLabel = h('span', null, shown ? 'Hide fields' : chips.length ? 'Edit fields' : 'Add fields');
+  toggle.append(toggleLabel);
+
   fill(parts.head,
-    h(
-      'div',
-      { class: 'note-head-row' },
-      h('label', { class: 'visually-hidden', for: titleId }, 'Title'),
-      autoGrow(
-        h('textarea', {
-          id: titleId,
-          class: 'panel-title',
-          rows: 1,
-          value: note.title,
-          placeholder: 'Note title',
-          oninput: (e) => editNote(ctx, noteId, (_data, live) => (live.title = e.target.value)),
-          onkeydown: (e) => {
-            if (e.key !== 'Enter') return;
-            e.preventDefault();
-            open?.api?.focus('start');
-          },
-        }),
-      ),
-      actions,
-    ),
+    h('div', { class: 'note-head-row' }, fold, actions),
+    h('div', { class: 'note-meta-row' }, h('div', { class: 'task-meta' }, chips), toggle),
   );
   fill(parts.fields, noteFields(ctx.store.data).map((field) => fieldRow(field, note, (mutate, rebuild) => editNote(ctx, noteId, mutate, rebuild), ctx)));
   const { store } = ctx;
@@ -261,11 +316,6 @@ export function refreshNote(ctx) {
     `Edited ${formatEdited(note.updated, ctx.today())}`,
     note.draft ? ' · not saved until you write something' : note.file && store.notesInFolder ? ` · ${store.folderName}/notes/${note.file}` : store.notesInFolder ? '' : ' · saved in this browser',
   );
-  if (titleHasFocus) {
-    const next = /** @type {HTMLTextAreaElement} */ (parts.head.querySelector('.panel-title'));
-    next.focus();
-    next.setSelectionRange(next.value.length, next.value.length);
-  }
 }
 
 /** Puts the toolbar and editor (or the plain-text fallback) into the body section. */
@@ -287,9 +337,18 @@ function mountEditor(state, note, ctx, focusBody) {
       const fieldFor = (char) => (char === '@' ? 'owner' : 'project');
       const api = createNoteEditor({
         element: host,
+        title: note.title,
         markdown: note.body,
         placeholder: 'Write here. Type # for a heading, #word for a project, @name for an owner, - [ ] for a checklist.',
-        onChange: (markdown) => edit((_data, live) => (live.body = markdown)),
+        onChange: ({ title, body }) => {
+          // The header shows the title as it's typed (the panel doesn't rebuild while typing).
+          const text = state.parts.head.querySelector('.note-open-title-text');
+          if (text) text.textContent = title || 'Untitled';
+          edit((_data, live) => {
+            live.title = title;
+            live.body = body;
+          });
+        },
         suggest: (char, query) => suggestionsFor({ sigil: char, query, start: 0, end: 0 }, store.data, ctx.today()),
         onTag: (char, item) =>
           edit((data, live) => {
@@ -321,12 +380,15 @@ function mountEditor(state, note, ctx, focusBody) {
       loading.remove();
       section.prepend(toolbar(api, noteId, ctx));
       if (focusBody) api.focus('end');
+      else api.focusBody();
     })
     .catch(() => {
       if (open !== state) return;
       // Offline on first use, or the file is missing: edit the Markdown directly.
       fill(section,
         h('p', { class: 'banner banner-error small', role: 'alert' }, 'The editor couldn’t load, so this note is shown as plain Markdown. Changes still save.'),
+        h('label', { class: 'small muted', for: `note-fallback-title-${state.mode}` }, 'Title'),
+        h('input', { id: `note-fallback-title-${state.mode}`, class: 'note-fallback-title', value: note.title, oninput: (e) => edit((_data, live) => (live.title = e.target.value)) }),
         h('label', { class: 'visually-hidden', for: `note-markdown-${state.mode}` }, 'Note text (Markdown)'),
         autoGrow(h('textarea', { id: `note-markdown-${state.mode}`, class: 'note-markdown', value: note.body, oninput: (e) => edit((_data, live) => (live.body = e.target.value)) })),
       );
@@ -383,19 +445,7 @@ function toolbar(api, noteId, ctx) {
       { type: 'button', class: 'tool-btn', 'aria-label': 'Add image', title: 'Add image (or paste / drop one)', onmousedown: (e) => e.preventDefault(), onclick: () => fileInput.click() },
       icon('image', 16),
     ),
-    h(
-      'button',
-      {
-        type: 'button',
-        class: 'tool-btn tool-wide',
-        'aria-label': 'Make task',
-        title: 'Turn the checklist items in the selection (or the current line) into tasks',
-        onmousedown: (e) => e.preventDefault(),
-        onclick: () => makeTasks(api, noteId, ctx),
-      },
-      icon('totask', 16),
-      h('span', null, 'Make task'),
-    ),
+    makeTaskButton(api, noteId, ctx),
     fileInput,
   );
   const refresh = () => bar.querySelectorAll('[data-cmd]').forEach((b) => b.setAttribute('aria-pressed', String(api.isActive(/** @type {HTMLElement} */ (b).dataset.cmd))));
@@ -403,6 +453,46 @@ function toolbar(api, noteId, ctx) {
   refresh();
   rovingFocus(bar);
   return bar;
+}
+
+/**
+ * "Make task", with a tooltip explaining it on hover and on keyboard focus. The tooltip can be
+ * hovered, and Esc hides it (WCAG 1.4.13).
+ */
+function makeTaskButton(api, noteId, ctx) {
+  const tipId = `make-task-tip-${noteId}`;
+  const wrap = h(
+    'span',
+    { class: 'tip-wrap tool-wide' },
+    h(
+      'button',
+      {
+        type: 'button',
+        class: 'tool-btn',
+        'aria-describedby': tipId,
+        onmousedown: (e) => e.preventDefault(),
+        onclick: () => makeTasks(api, noteId, ctx),
+        onkeydown: (e) => {
+          if (e.key !== 'Escape' || wrap.classList.contains('tip-hidden')) return;
+          e.preventDefault();
+          e.stopPropagation(); // hide the tooltip, don't fold the note
+          wrap.classList.add('tip-hidden');
+        },
+      },
+      icon('totask', 16),
+      h('span', { class: 'tool-wide-label' }, 'Make task'),
+    ),
+    h(
+      'span',
+      { id: tipId, role: 'tooltip', class: 'tip' },
+      h('strong', null, 'Turn checklist items into tasks. '),
+      'Put the cursor on a checklist item (or select several) and click. Each one becomes a task with this note’s project, owner and other fields, plus any #project or @name written in it. The items stay in the note.',
+    ),
+  );
+  const reset = () => wrap.classList.remove('tip-hidden');
+  wrap.addEventListener('mouseleave', reset);
+  wrap.addEventListener('focusout', reset);
+  return wrap;
 }
 
 /**
@@ -443,7 +533,9 @@ function makeTasks(api, noteId, ctx) {
   /** @type {Record<string, string | string[]>} */
   const preset = {};
   for (const field of noteFields(data)) if (field.type === 'select' && note.values[field.id]) preset[field.id] = note.values[field.id];
-  const ids = createTasks(lines, ctx, preset, { description: `From note “${note.title || 'Untitled'}”`, fromView: false });
+  /** @type {string[]} */
+  let ids = [];
+  fromOpenNote(() => (ids = createTasks(lines, ctx, preset, { description: `From note “${note.title || 'Untitled'}”`, fromView: false })));
   ctx.toast(ids.length === 1 ? 'Created 1 task' : `Created ${ids.length} tasks`, {
     label: 'Undo',
     onClick: () => ctx.store.update((d) => (d.tasks = d.tasks.filter((t) => !ids.includes(t.id)))),

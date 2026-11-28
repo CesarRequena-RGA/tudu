@@ -132,40 +132,48 @@ export function renderBanner(el, ctx) {
       ),
     );
   }
-  if (store.status === 'local' && folderSupported) {
+  if (store.status === 'local' && !isDismissed(FOLDER_TIP)) {
+    const dismiss = () => {
+      dismissForGood(FOLDER_TIP);
+      el.replaceChildren();
+      ctx.toast(folderSupported ? 'You can choose a folder anytime from the sidebar.' : 'Use Export in the sidebar to back up your tasks.');
+    };
     return fill(el,
       h(
         'div',
         { class: 'banner' },
-        h('p', null, h('strong', null, 'Keep your tasks safe. '), 'Pick a folder on your Mac (e.g. Documents/Todos) and tasks save there as todos.json.'),
-        h('button', { type: 'button', class: 'btn primary', onclick: () => store.chooseFolder() }, icon('folder', 16), 'Choose folder'),
-      ),
-    );
-  }
-  if (store.status === 'local' && !folderSupported && !sessionStorage.getItem('simple-todo:browser-note')) {
-    return fill(el,
-      h(
-        'div',
-        { class: 'banner' },
-        h('p', null, 'This browser can’t save to a folder. Tasks are kept in the browser; use ', h('strong', null, 'Export'), ' for backups, or open the app in Chrome, Edge, Arc or Brave.'),
+        folderSupported
+          ? h('p', null, h('strong', null, 'Keep your tasks safe. '), 'Pick a folder on your Mac (e.g. Documents/Todos) and tasks save there as todos.json.')
+          : h('p', null, 'This browser can’t save to a folder. Tasks are kept in the browser; use ', h('strong', null, 'Export'), ' for backups, or open the app in Chrome, Edge, Arc or Brave.'),
         h(
-          'button',
-          {
-            type: 'button',
-            class: 'btn',
-            onclick: () => {
-              try {
-                sessionStorage.setItem('simple-todo:browser-note', '1');
-              } catch {
-                /* ignore */
-              }
-              el.replaceChildren();
-            },
-          },
-          'Got it',
+          'div',
+          { class: 'banner-actions' },
+          h('button', { type: 'button', class: 'btn ghost', onclick: dismiss }, 'Dismiss'),
+          folderSupported && h('button', { type: 'button', class: 'btn primary', onclick: () => store.chooseFolder() }, icon('folder', 16), 'Choose folder'),
         ),
       ),
     );
   }
   el.replaceChildren();
+}
+
+// Dismissed tips are remembered in this browser (a per-browser preference, not task data).
+const FOLDER_TIP = 'simple-todo:dismissed:folder-tip';
+
+/** @param {string} key */
+function isDismissed(key) {
+  try {
+    return localStorage.getItem(key) === '1';
+  } catch {
+    return false;
+  }
+}
+
+/** @param {string} key */
+function dismissForGood(key) {
+  try {
+    localStorage.setItem(key, '1');
+  } catch {
+    // Storage blocked: the tip just comes back next time.
+  }
 }

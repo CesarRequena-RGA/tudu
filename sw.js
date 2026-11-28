@@ -2,7 +2,7 @@
 // Network first, so a new deploy is picked up on the next load when online.
 // Your tasks are never cached here; they live in your folder / browser storage.
 
-const CACHE = 'simple-todo-v18';
+const CACHE = 'simple-todo-v19';
 const SHELL = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
   'src/app.js', 'src/autocomplete.js', 'src/dates.js', 'src/emoji-data.js', 'src/emoji-search.js', 'src/model.js', 'src/paste.js', 'src/query.js', 'src/quickadd.js', 'src/storage.js', 'src/store.js',

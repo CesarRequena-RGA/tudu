@@ -1,7 +1,7 @@
 // Renders tasks as a list or a board, with drag and drop.
 
 import { bucketOf, formatDate } from '../dates.js';
-import { getField, removeTask, setDone, setValue, valuesOf } from '../model.js';
+import { getField, isEmojiShortcut, removeTask, setDone, shortcutsOf, toggleValue, valuesOf } from '../model.js';
 import { activeFilterCount, buildGroups, valueForGroup } from '../query.js';
 import { fill, h, icon } from './dom.js';
 import { createTask } from './quick-add.js';
@@ -162,8 +162,8 @@ function renderTask(task, ctx, groupKey) {
         { type: 'button', class: 'icon-btn task-delete', 'aria-label': `Delete “${task.title}”`, onclick: () => deleteTask(task, ctx) },
         icon('trash', 16),
       ),
-      // Last, so a flagged task's red flag sits flush right even when the delete button is hidden.
-      flagButton(task, ctx),
+      // Last, so an active shortcut (like 🚩) sits flush right even when delete is hidden.
+      shortcutButtons(task, ctx),
     ),
     showSubs &&
       visibleSubs.length > 0 &&
@@ -295,29 +295,28 @@ function completeTask(task, li, ctx) {
   }, 280);
 }
 
-const HIGH = 'high';
-
 /**
- * Quick flag: one click marks the task as High importance, another clears it.
- * Hidden until hover, but always visible (red, filled) on flagged tasks.
+ * One-click toggles for every pick-list value that has a shortcut (set in Fields & tags): an emoji
+ * like 🚩, or short text like "P1" shown as a pill. Hidden until hover; always visible when active.
  */
-function flagButton(task, ctx) {
-  const high = getField(ctx.store.data, 'importance')?.options.find((o) => o.id === HIGH);
-  if (!high) return null; // the High option was deleted in Fields & tags
-  const on = task.values.importance === HIGH;
-  return h(
-    'button',
-    {
-      type: 'button',
-      class: `icon-btn task-flag${on ? ' on' : ''}`,
-      style: { '--flag': high.color },
-      'aria-pressed': String(on),
-      'aria-label': on ? `Remove high importance from “${task.title}”` : `Mark “${task.title}” as high importance`,
-      title: on ? 'Remove high importance' : 'Mark as high importance',
-      onclick: () => ctx.store.update((data) => setValue(data, task, 'importance', on ? null : HIGH)),
-    },
-    icon('flag', 16),
-  );
+function shortcutButtons(task, ctx) {
+  return shortcutsOf(ctx.store.data).map(({ field, option }) => {
+    const on = valuesOf(task, field.id).includes(option.id);
+    const label = `${field.name}: ${option.label}`;
+    return h(
+      'button',
+      {
+        type: 'button',
+        class: `icon-btn task-shortcut${on ? ' on' : ''}${isEmojiShortcut(option.shortcut) ? '' : ' text'}`,
+        style: { '--shortcut': option.color },
+        'aria-pressed': String(on),
+        'aria-label': on ? `Remove ${label} from “${task.title}”` : `Set ${label} on “${task.title}”`,
+        title: on ? `Remove ${label}` : `Set ${label}`,
+        onclick: () => ctx.store.update((data) => toggleValue(data, task, field.id, option.id, !on)),
+      },
+      h('span', { class: isEmojiShortcut(option.shortcut) ? 'emoji' : 'shortcut-text', 'aria-hidden': 'true' }, option.shortcut),
+    );
+  });
 }
 
 function deleteTask(task, ctx) {

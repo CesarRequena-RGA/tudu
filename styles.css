@@ -878,9 +878,11 @@ kbd {
   transition: none; /* follow the pointer exactly (tasks normally animate transform) */
 }
 .drag-ghost .drag-handle,
-.drag-ghost .task-delete,
-.drag-ghost .task-flag:not(.on) {
+.drag-ghost .task-delete {
   opacity: 0;
+}
+.drag-ghost .task-shortcut:not(.on) {
+  display: none !important;
 }
 body.is-dragging,
 body.is-dragging * {
@@ -888,9 +890,11 @@ body.is-dragging * {
   user-select: none;
 }
 body.is-dragging .task-row:hover .task-delete,
-body.is-dragging .task-row:hover .task-flag:not(.on),
 body.is-dragging .task-row:hover .drag-handle {
   opacity: 0;
+}
+body.is-dragging .task-row .task-shortcut:not(.on) {
+  display: none;
 }
 .task.completing {
   opacity: 0;
@@ -980,25 +984,62 @@ body.is-dragging .task-row:hover .drag-handle {
 .date-tomorrow {
   color: var(--date-tomorrow);
 }
-.task-delete,
-.task-flag {
+.task-delete {
   opacity: 0;
 }
 .task-row:hover .task-delete,
-.task-delete:focus-visible,
-.task-row:hover .task-flag,
-.task-flag:focus-visible,
-.task-flag.on {
+.task-delete:focus-visible {
   opacity: 1;
 }
-.task-flag:hover {
-  color: var(--flag);
+/* Inactive shortcuts take no space until the row is hovered or focused, so active ones
+   (like the red flag) always sit flush right. */
+.task-shortcut:not(.on) {
+  display: none;
 }
-.task-flag.on {
-  color: var(--flag);
+.task-row:hover .task-shortcut,
+.task-row:focus-within .task-shortcut {
+  display: inline-grid;
 }
-.task-flag.on .icon {
-  fill: var(--flag);
+.emoji {
+  font-size: 15px;
+  line-height: 1;
+}
+/* Text shortcuts ("P1", "Urgent") are small pills: outlined when off, filled with the value's color when on. */
+.icon-btn.text {
+  width: auto;
+  padding: 0 2px;
+}
+.shortcut-text {
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 1px 7px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  color: var(--text-muted);
+}
+.task-shortcut.on .shortcut-text,
+.shortcut-text.on {
+  border-color: var(--shortcut);
+  background: var(--shortcut);
+  color: #fff;
+}
+.task-shortcut:not(.on):hover .shortcut-text {
+  border-color: var(--shortcut);
+  color: var(--shortcut);
+}
+/* Emoji shortcuts. Off: grey and faint until hovered. On: full color. */
+.task-shortcut:not(.on) .emoji {
+  filter: grayscale(1);
+  opacity: 0.45;
+}
+.task-shortcut:not(.on):hover .emoji {
+  filter: none;
+  opacity: 0.8;
 }
 .task.done .task-title,
 .subtask.done .task-title,
@@ -1311,6 +1352,107 @@ dialog::backdrop {
   background: none;
   cursor: pointer;
 }
+.shortcut-pick {
+  opacity: 0.45;
+}
+.shortcut-pick:hover,
+.shortcut-pick:focus-visible,
+.shortcut-pick[aria-expanded='true'],
+.shortcut-pick.set {
+  opacity: 1;
+}
+.emoji-picker {
+  width: 300px;
+}
+.popover:has(.emoji-picker) {
+  max-height: calc(100vh - 16px);
+}
+.emoji-search {
+  display: block;
+  width: calc(100% - 8px);
+  margin: 0 4px 6px;
+}
+.emoji-tabs {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 4px 4px;
+  border-bottom: 1px solid var(--border);
+}
+.emoji-tab {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font-size: 15px;
+  line-height: 1;
+  color: var(--text-muted);
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+.emoji-tab:hover:not(:disabled),
+.emoji-tab[aria-selected='true'] {
+  filter: none;
+  opacity: 1;
+  background: var(--bg-hover);
+}
+.emoji-tab:disabled {
+  opacity: 0.25;
+}
+.emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 2px;
+  height: 216px;
+  overflow-y: auto;
+  padding: 6px 4px;
+  align-content: start;
+}
+.emoji-choice {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: none;
+  font-size: 20px;
+  line-height: 1;
+}
+.emoji-choice:hover,
+.emoji-choice:focus-visible {
+  background: var(--bg-hover);
+}
+.emoji-choice[aria-selected='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.emoji-empty {
+  grid-column: 1 / -1;
+  padding: 24px 0;
+  text-align: center;
+}
+.emoji-hint {
+  margin: -2px 6px 6px;
+}
+.emoji-hint kbd {
+  position: static;
+}
+.emoji-input {
+  display: block;
+  width: calc(100% - 8px);
+  margin: 0 4px 6px;
+}
+.emoji-input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+.no-shortcut {
+  width: 100%;
+  justify-content: center;
+}
 .options > input {
   border-style: dashed;
 }
@@ -1404,9 +1546,11 @@ dialog::backdrop {
   }
 
   .task-delete,
-  .task-flag,
   .drag-handle {
     opacity: 1;
+  }
+  .task-shortcut {
+    display: inline-grid !important;
   }
   /* No gutter for the handle on a phone: it sits in the row, always visible. */
   .list .drag-handle {

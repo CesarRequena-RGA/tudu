@@ -7,7 +7,7 @@ A simple, friendly to-do app that runs in your browser and saves your tasks to *
 - Pick-list values act as colored tags you add as you go. Any pick-list (except Importance) can allow **multiple values**, e.g. a task in two projects
 - Filters (show only or hide values), search, grouping by any field, each group with its own “+ Add task”
 - New tasks go to the top; drag and drop to reorder (live gap, auto-scroll, Esc to cancel) or use the ⋮⋮ handle with arrow keys
-- One-click red flag on any task to mark it High importance (click again to clear)
+- **Shortcuts:** give any pick-list value an emoji or short text in Fields & tags (e.g. 🚩 or “P1” for Importance › High); search or browse every Unicode emoji there, or press ⌃⌘Space for the Mac emoji picker and it becomes a one-click toggle on every task. None are set by default
 - **List** and **Board** layouts with fixed-width columns. Dragging a card between columns changes its value
 - **All tasks** plus your own saved views. When you change filters, grouping or layout, “Unsaved changes” appears next to the title with Save / Reset
 - Completed tasks disappear (with Undo). Turn on **Show completed tasks** in the sidebar to see them
@@ -75,6 +75,8 @@ src/
   dates.js            Date helpers and deadline buckets (pure)
   quickadd.js         Quick-add parser (pure)
   autocomplete.js     Shortcut suggestions (pure)
+  emoji-data.js       Generated Unicode emoji list (scripts/build-emoji.js)
+  emoji-search.js     Emoji search by name (pure)
   storage.js          Folder (File System Access API), localStorage, export/import
   store.js            State, change notifications, debounced saving
   app.js              Wiring, keyboard shortcuts

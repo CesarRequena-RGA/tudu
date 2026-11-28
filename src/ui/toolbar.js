@@ -7,8 +7,8 @@ import { BUCKETS } from '../dates.js';
 import { sameViewConfig } from '../model.js';
 import { NONE, activeFilterCount, groupableFields } from '../query.js';
 import { fill, h, icon } from './dom.js';
+import { closePopover, menuButtonAttrs, openPopover } from './popover.js';
 
-const popover = () => /** @type {HTMLElement} */ (document.getElementById('popover'));
 
 /** List / Board switch. @param {HTMLElement} el */
 export function renderLayoutSwitch(el, ctx) {
@@ -124,7 +124,7 @@ export function renderGroupControl(el, ctx) {
                       role: 'menuitemradio',
                       'aria-checked': String(o.value === ui.config.groupBy),
                       onclick: () => {
-                        popover().hidePopover();
+                        closePopover();
                         ctx.setConfig({ groupBy: o.value });
                       },
                     },
@@ -145,58 +145,6 @@ export function renderGroupControl(el, ctx) {
 }
 
 // ---- Popovers ---------------------------------------------------------------
-
-// One shared popover. Each button that opens it has a key, so clicking the same button again
-// closes it (a toggle), and its aria-expanded stays right even when the toolbar re-renders.
-let openKey = '';
-let lastClosed = { key: '', at: 0 };
-let listening = false;
-
-/** Attributes for a button that opens a popover menu. @param {string} key */
-function menuButtonAttrs(key) {
-  return { 'aria-haspopup': 'true', 'aria-expanded': String(openKey === key), dataset: { popover: key } };
-}
-
-function setExpanded(key, open) {
-  document.querySelectorAll(`[data-popover="${CSS.escape(key)}"]`).forEach((b) => b.setAttribute('aria-expanded', String(open)));
-}
-
-/**
- * Opens the shared popover under an anchor, or closes it if this anchor's popover is already open.
- * @param {HTMLElement} anchor @param {string} key @param {Array<Node | null | false>} children
- */
-function openPopover(anchor, key, children, align = 'left') {
-  const el = popover();
-  if (!listening) {
-    listening = true;
-    // beforetoggle fires synchronously (toggle is queued), so state never lags behind.
-    el.addEventListener('beforetoggle', (event) => {
-      if (/** @type {ToggleEvent} */ (event).newState !== 'closed') return;
-      lastClosed = { key: openKey, at: performance.now() };
-      setExpanded(openKey, false);
-      openKey = '';
-    });
-  }
-  // Clicking the open popover's own button: the browser's light dismiss already closed it on
-  // pointerdown (or, with the keyboard, it's still open). Either way, this click means "close".
-  if (openKey === key && el.matches(':popover-open')) return el.hidePopover();
-  if (lastClosed.key === key && performance.now() - lastClosed.at < 400) {
-    lastClosed = { key: '', at: 0 };
-    return;
-  }
-
-  fill(el, ...children);
-  if (el.matches(':popover-open')) el.hidePopover();
-  el.showPopover();
-  openKey = key;
-  setExpanded(key, true);
-  const rect = anchor.getBoundingClientRect();
-  const width = el.offsetWidth;
-  const left = align === 'right' ? rect.right - width : rect.left;
-  el.style.top = `${rect.bottom + 6}px`;
-  el.style.left = `${Math.max(8, Math.min(left, window.innerWidth - width - 8))}px`;
-  /** @type {HTMLElement | null} */ (el.querySelector('input, button[aria-checked="true"], button'))?.focus();
-}
 
 /** Checkbox list for one field, with Show only / Hide. */
 function openFilter(anchor, field, choices, ctx) {
@@ -259,7 +207,7 @@ function openSaveView(anchor, ctx) {
         onsubmit: (event) => {
           event.preventDefault();
           if (!input.value.trim()) return;
-          popover().hidePopover();
+          closePopover();
           ctx.saveAsView(input.value);
         },
       },

@@ -5,11 +5,35 @@ import { isISODate } from './dates.js';
 
 export const SCHEMA_VERSION = 1;
 
+/** Suggested emojis for value shortcuts (any emoji or short text works). */
+export const SHORTCUT_EMOJIS = ['🚩', '⭐', '🔥', '⚡', '❤️', '📌', '👀', '⏰', '✅', '❗', '💡', '🎯', '🚀', '🐞', '💬', '📞', '📧', '🏠', '💼', '💰', '🧪', '🔒', '⏳', '🎉'];
+
+/** Longest text shortcut, in characters (an emoji counts as one). */
+export const SHORTCUT_MAX_LENGTH = 12;
+
+/**
+ * A valid shortcut is an emoji or a short text like "P1" or "Urgent".
+ * Returns it trimmed (inner spaces collapsed), or null if empty or too long.
+ * @param {unknown} value
+ */
+export function cleanShortcut(value) {
+  if (typeof value !== 'string') return null;
+  const v = value.trim().replace(/\s+/g, ' ');
+  const length = [...new Intl.Segmenter().segment(v)].length;
+  return v && length <= SHORTCUT_MAX_LENGTH ? v : null;
+}
+
+/** True for an emoji-only shortcut (shown as an emoji); false for text (shown as a pill). @param {string} value */
+export function isEmojiShortcut(value) {
+  return /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(value) && !/[\p{L}\p{N}]/u.test(value);
+}
+
 /** Accessible tag colors that read well in light and dark mode. */
 export const PALETTE = ['#4073ff', '#299438', '#884dff', '#14aaf5', '#eb96eb', '#e0b000', '#158fad', '#ff9933', '#db4035', '#808080'];
 
 /**
- * @typedef {{ id: string, label: string, color: string }} Option
+ * @typedef {{ id: string, label: string, color: string, shortcut?: string }} Option
+ *   (`shortcut` is an emoji or short text: shows a one-click toggle for this value on every task.)
  * @typedef {{ id: string, name: string, type: 'select' | 'date' | 'text', builtin?: boolean, multiple?: boolean, options: Option[] }} Field
  * @typedef {{ id: string, title: string, description: string, done: boolean }} Subtask
  * @typedef {{ id: string, title: string, description: string, done: boolean, completedAt: string | null,
@@ -84,7 +108,12 @@ export function normalizeData(raw) {
           options: Array.isArray(f.options)
             ? f.options
                 .filter((o) => o && typeof o.id === 'string')
-                .map((o, i) => ({ id: o.id, label: str(o.label, 'Option'), color: str(o.color, PALETTE[i % PALETTE.length]) }))
+                .map((o, i) => ({
+                  id: o.id,
+                  label: str(o.label, 'Option'),
+                  color: str(o.color, PALETTE[i % PALETTE.length]),
+                  ...(cleanShortcut(o.shortcut) ? { shortcut: cleanShortcut(o.shortcut) } : {}),
+                }))
             : [],
         }))
     : [];
@@ -217,6 +246,29 @@ export function ensureOption(data, fieldId, label) {
   const option = { id: uid(), label: clean, color: PALETTE[field.options.length % PALETTE.length] };
   field.options.push(option);
   return option;
+}
+
+/**
+ * Sets (or clears, with null or an invalid value) the shortcut of a pick-list value: an emoji or short text.
+ * @param {Data} data @param {string} fieldId @param {string} optionId @param {string | null} shortcut
+ */
+export function setOptionShortcut(data, fieldId, optionId, shortcut) {
+  const option = getField(data, fieldId)?.options.find((o) => o.id === optionId);
+  if (!option) return;
+  const clean = cleanShortcut(shortcut);
+  if (clean) option.shortcut = clean;
+  else delete option.shortcut;
+}
+
+/**
+ * Every value with a shortcut, in field order: what the task rows show as one-click toggles.
+ * @param {Data} data
+ * @returns {{ field: Field, option: Option }[]}
+ */
+export function shortcutsOf(data) {
+  return data.fields
+    .filter((f) => f.type === 'select')
+    .flatMap((field) => field.options.filter((o) => o.shortcut).map((option) => ({ field, option })));
 }
 
 /** @param {Data} data @param {string} fieldId @param {string} optionId */

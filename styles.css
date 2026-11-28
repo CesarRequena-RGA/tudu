@@ -2259,6 +2259,10 @@ body[data-side='notes'] .sidebar-switch {
   align-items: center;
   padding-top: 2px;
 }
+/* Room between the header and the text when the fields are folded away. */
+.note-open .note-head {
+  margin-bottom: 12px;
+}
 .note-open .panel-fields {
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   gap: 6px 24px;
@@ -2310,24 +2314,11 @@ body[data-side='notes'] .sidebar-switch {
   justify-content: space-between;
   gap: 8px;
   min-height: 28px;
-  margin: 2px 0 8px;
+  margin: 6px 0 0;
 }
 .note-meta-row .task-meta {
   margin-top: 0;
 }
-.note-fields-toggle {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 2px 8px;
-  border: 0;
-  border-radius: 6px;
-  background: none;
-  color: var(--text-muted);
-  font-size: 12px;
-}
-.note-fields-toggle:hover,
 .note-fields-toggle[aria-expanded='true'] {
   background: var(--bg-hover);
   color: var(--text);

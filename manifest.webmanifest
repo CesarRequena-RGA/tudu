@@ -1,6 +1,6 @@
 {
-  "name": "Simple Todo",
-  "short_name": "Todo",
+  "name": "TuDú",
+  "short_name": "TuDú",
   "description": "A simple to-do list that saves to a folder on your computer.",
   "id": "./",
   "start_url": "./",

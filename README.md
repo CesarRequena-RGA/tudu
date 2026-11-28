@@ -1,4 +1,4 @@
-# Simple Todo
+# TuDú
 
 A simple, friendly to-do app that runs in your browser and saves your tasks to **a folder on your computer**. No account, no server, no tracking.
 

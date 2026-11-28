@@ -100,7 +100,7 @@ const ctx = {
 
 function render() {
   const name = ctx.activeView().name;
-  document.title = `${name} · Simple Todo`;
+  document.title = `${name} · TuDú`;
   $('view-title').textContent = name;
   renderSidebar($('sidebar'), ctx);
   renderViewActions($('view-actions'), ctx);

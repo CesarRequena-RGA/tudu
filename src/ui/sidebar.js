@@ -40,7 +40,7 @@ export function renderSidebar(el, ctx) {
     );
 
   fill(el,
-    h('div', { class: 'brand' }, h('img', { src: 'icons/icon.svg', alt: '', width: 24, height: 24 }), 'Simple Todo'),
+    h('div', { class: 'brand' }, h('img', { src: 'icons/icon.svg', alt: '', width: 24, height: 24 }), 'TuDú'),
     h('nav', { 'aria-label': 'Views' }, h('ul', { class: 'nav' }, BUILTIN_VIEWS.map((v) => viewLink(v, v.icon, false)))),
     h(
       'div',

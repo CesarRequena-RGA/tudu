@@ -136,7 +136,7 @@ export function renderGroupControl(el, ctx) {
             ),
           ]),
       },
-      icon('board', 14),
+      icon('group', 14),
       h('span', null, current ? 'Grouped by' : 'Group'),
       current && h('span', { class: 'quiet-value' }, current.name),
       icon('chevron', 14),

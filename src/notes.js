@@ -24,18 +24,19 @@ import { ensureOption, getField, uid, valuesOf } from './model.js';
  *   `readValue` is what TuDú would write for it, so an unchanged value keeps its original lines.)
  * @typedef {{ id: string, title: string, body: string, created: string, updated: string, pinned: boolean,
  *   values: Record<string, string | string[]>, file: string | null, fileTitle: string | null,
- *   header: HeaderEntry[] }} Note
+ *   header: HeaderEntry[], draft?: boolean }} Note
  *   (`file`: its file name in notes/, null until first saved. `fileTitle`: the title the file was named
- *   after, so only a title the user changes renames the file. `header`: the header as read.)
+ *   after, so only a title the user changes renames the file. `header`: the header as read.
+ *   `draft`: a new note nothing was written in yet; it isn't saved, and is dropped if closed empty.)
  */
 
 export const NOTES_DIR = 'notes';
 export const ATTACHMENTS_DIR = 'attachments';
 const NOTE_KEYS = ['id', 'title', 'created', 'updated', 'pinned'];
 
-/** Fields notes use: all but Deadline. @param {import('./model.js').Data} data */
+/** Fields notes use: exactly the same as tasks. @param {import('./model.js').Data} data */
 export function noteFields(data) {
-  return data.fields.filter((f) => f.id !== 'deadline');
+  return data.fields;
 }
 
 /** The header key for a field: its name in lower case ("Project" → "project"). */
@@ -151,7 +152,7 @@ export function addNote(data, { title, values = {} }) {
   const note = { id: uid(), title: title.trim(), body: '', created: now, updated: now, pinned: false, values: {}, file: null, fileTitle: null, header: [] };
   for (const [fieldId, value] of Object.entries(values)) {
     const field = getField(data, fieldId);
-    if (field && field.id !== 'deadline') note.values[fieldId] = value;
+    if (field) note.values[fieldId] = value;
   }
   data.notes.push(note);
   return note;
@@ -165,6 +166,12 @@ export function getNote(data, id) {
 /** @param {import('./model.js').Data} data @param {string} id */
 export function removeNote(data, id) {
   data.notes = data.notes.filter((n) => n.id !== id);
+}
+
+/** The title of a note started without one: "2026-11-28 14:05" (local time). @param {Date} date */
+export function defaultNoteTitle(date) {
+  const two = (n) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())} ${two(date.getHours())}:${two(date.getMinutes())}`;
 }
 
 /** Pinned first, then the most recently edited. @param {Note[]} notes */

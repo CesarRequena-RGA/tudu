@@ -2226,3 +2226,47 @@ body[data-side='notes'] .sidebar-switch {
     display: none;
   }
 }
+
+/* ---------- A note open in the list ---------- */
+.note.open {
+  border-bottom: 0;
+  margin: 10px 0 14px;
+}
+.note-open {
+  padding: 12px 16px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg);
+  box-shadow: 0 6px 22px rgb(0 0 0 / 0.08);
+}
+.note-head-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.note-head-row .panel-title {
+  flex: 1;
+  min-width: 0;
+}
+.note-head-row .panel-header-actions {
+  align-items: center;
+  padding-top: 2px;
+}
+.note-open .panel-fields {
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 6px 24px;
+  margin: 6px 0 12px;
+}
+/* Sticks right under the fixed area at the top of the list (its height is set by app.js). */
+.note-open .note-toolbar {
+  top: calc(var(--top-h, 0px) + 4px);
+}
+.note-open .note-body {
+  min-height: 220px;
+}
+.note-open .panel-foot {
+  margin-top: 8px;
+}
+.note-drawer .note-head-row {
+  margin-bottom: 4px;
+}

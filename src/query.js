@@ -25,9 +25,9 @@ export function viewsOf(data, side) {
     : [...BUILTIN_VIEWS, ...data.views.filter((v) => v.kind !== 'notes')];
 }
 
-/** Fields a view can group or filter by: pick-lists and dates (notes don't use Deadline). @param {Data} data @param {Side} [side] */
-export function groupableFields(data, side = 'tasks') {
-  return data.fields.filter((f) => (f.type === 'select' || f.type === 'date') && !(side === 'notes' && f.id === 'deadline'));
+/** Fields a view can group or filter by: pick-lists and dates (the same on both sides). @param {Data} data */
+export function groupableFields(data) {
+  return data.fields.filter((f) => f.type === 'select' || f.type === 'date');
 }
 
 /**

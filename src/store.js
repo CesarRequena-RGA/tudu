@@ -78,10 +78,10 @@ export function createStore(io = storage) {
     io.writeLocalNotes(noteFiles());
   }
 
-  /** Every note as { name, text }, with distinct names (for the browser copy and Export). */
+  /** Every note as { name, text }, with distinct names (for the browser copy and Export). Drafts are left out. */
   function noteFiles() {
     const names = new Set();
-    return data.notes.map((note) => {
+    return data.notes.filter((note) => !note.draft).map((note) => {
       const name = note.file && !names.has(lc(note.file)) ? note.file : uniqueFileName(note.title, names);
       names.add(lc(name));
       return { name, text: noteToFile(data, note) };
@@ -118,6 +118,7 @@ export function createStore(io = storage) {
     const used = new Set(); // files written or kept in this pass
 
     for (const note of data.notes) {
+      if (note.draft) continue; // a new note nothing was written in yet: no file until there is
       let file = note.file;
       if (!file || needsRename(note)) {
         onDisk ??= new Set((await io.listNoteFiles(dir())).map((f) => lc(f.name)));

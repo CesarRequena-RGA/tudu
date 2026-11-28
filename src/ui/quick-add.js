@@ -90,7 +90,15 @@ export function setupQuickAdd(form, input, ctx) {
     active = 0;
     update();
   });
-  input.addEventListener('click', update);
+  input.addEventListener('click', () => {
+    // On the Notes side, clicking the empty box starts a note and puts the cursor in its text.
+    if (ctx.ui.side === 'notes' && !input.value) {
+      input.blur();
+      ctx.createNote();
+      return;
+    }
+    update();
+  });
   input.addEventListener('blur', close);
   input.addEventListener('keydown', (event) => {
     if (list.hidden) {
@@ -118,9 +126,9 @@ export function setupQuickAdd(form, input, ctx) {
     event.preventDefault();
     close();
     if (ctx.ui.side === 'notes') {
-      if (!input.value.trim()) return;
       const text = input.value;
       input.value = '';
+      input.blur();
       ctx.createNote(text);
       return;
     }

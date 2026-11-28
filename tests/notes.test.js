@@ -121,12 +121,13 @@ test('removing a value or switching a field to multiple also changes notes', () 
   assert.equal(note.values.project, undefined);
 });
 
-test('notes never use Deadline', () => {
+test('notes use exactly the same fields as tasks, Deadline included', () => {
   const data = createDefaultData();
-  assert.ok(!noteFields(data).some((f) => f.id === 'deadline'));
-  assert.ok(!groupableFields(data, 'notes').some((f) => f.id === 'deadline'));
+  assert.deepEqual(noteFields(data), data.fields);
+  assert.ok(groupableFields(data).some((f) => f.id === 'deadline'));
   const note = addNote(data, { title: 'N', values: { deadline: '2026-12-01' } });
-  assert.equal(note.values.deadline, undefined);
+  assert.equal(note.values.deadline, '2026-12-01');
+  assert.match(noteToFile(data, note), /\ndeadline: 2026-12-01\n/);
 });
 
 test('file names: unsafe characters replaced, duplicates numbered, renames only after a title change', () => {

@@ -269,3 +269,21 @@ test('notes kept in the browser move into the folder; todos.json never holds not
   const json = JSON.parse(await folder.read('todos.json'));
   assert.equal('notes' in json, false);
 });
+
+test('a draft note (nothing written yet) gets no file until it is edited', async () => {
+  const folder = new FakeDir();
+  const store = await connected(folder);
+  let n;
+  store.update((data) => {
+    n = addNote(data, { title: '2026-11-28 10:42' });
+    n.draft = true;
+  });
+  await store.settled();
+  assert.deepEqual(await folder.list(), []);
+  store.update(() => {
+    n.body = 'Hello';
+    delete n.draft;
+  });
+  await store.settled();
+  assert.deepEqual(await folder.list(), ['2026-11-28 10-42.md']);
+});

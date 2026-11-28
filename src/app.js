@@ -12,7 +12,7 @@ import { renderBanner, renderSidebar } from './ui/sidebar.js';
 import { openTaskPanel, refreshTaskPanel } from './ui/task-panel.js';
 import { renderTasks } from './ui/task-list.js';
 import { createNote, renderNotes } from './ui/note-list.js';
-import { flushNotePanel, openNotePanel, openNoteId, refreshNotePanel } from './ui/note-panel.js';
+import { closeNote, flushNotePanel, isNoteSelfEdit, keepNoteFocus, openNote, openNoteId, refreshNote } from './ui/note-panel.js';
 import { renderFilters, renderGroupControl, renderLayoutSwitch, renderViewActions } from './ui/toolbar.js';
 
 const UI_KEY = 'simple-todo:ui';
@@ -65,6 +65,8 @@ const ctx = {
 
   /** @param {Partial<import('./model.js').ViewConfig>} patch */
   setConfig(patch) {
+    // A note open in the list moves to the drawer (and back) with the layout: fold it instead.
+    if (patch.layout && patch.layout !== ui.config.layout) closeNote(ctx, { restoreFocus: false });
     Object.assign(ui.config, patch);
     saveUi();
     render();
@@ -73,6 +75,7 @@ const ctx = {
   /** Switches between Tasks and Notes, each keeping its own view, filters and layout. @param {Side} side */
   setSide(side) {
     if (side === ui.side) return;
+    closeNote(ctx, { restoreFocus: false });
     saveUi();
     const next = ui.sides[side];
     Object.assign(ui, { side, viewId: next.viewId, config: { ...next.config, search: ui.config.search } });
@@ -120,13 +123,16 @@ const ctx = {
     openTaskPanel($('task-dialog'), ctx, taskId);
   },
 
-  /** @param {string} noteId @param {{ focusBody?: boolean }} [options] */
+  /** Opens a note: expanded in the list, or in the drawer on the board. @param {string} noteId @param {{ focusBody?: boolean }} [options] */
   openNote(noteId, options) {
-    openNotePanel($('note-dialog'), ctx, noteId, options);
+    openNote(ctx, noteId, options);
   },
 
-  /** Creates a note from quick-add text (shortcuts set its fields) and opens it. */
-  createNote(text, preset = {}) {
+  /**
+   * Creates a note and opens it with the cursor in the text. With text, shortcuts in it set the
+   * title and fields ("Kickoff #ClientX"); without, it's titled with the date and time.
+   */
+  createNote(text = '', preset = {}) {
     const id = createNote(text, ctx, preset);
     if (id) ctx.openNote(id, { focusBody: true });
     return id;
@@ -166,7 +172,7 @@ function render() {
   document.body.dataset.side = ui.side;
   $('view-title').textContent = name;
   const input = /** @type {HTMLInputElement} */ ($('quick-add-input'));
-  input.placeholder = notes ? 'Add a note…  ( n )' : 'Add a task…  ( q )';
+  input.placeholder = notes ? 'New note…  ( n )' : 'Add a task…  ( q )';
   $('quick-add-label').textContent = notes ? 'Add a note' : 'Add a task';
   $('quick-add-hint').hidden = notes;
   $('quick-add-hint-notes').hidden = !notes;
@@ -176,8 +182,16 @@ function render() {
   renderFilters($('filters'), ctx);
   renderGroupControl($('group-control'), ctx);
   renderBanner($('banner'), ctx);
-  if (notes) renderNotes($('tasks'), ctx);
-  else renderTasks($('tasks'), ctx);
+  $('quick-add-submit').textContent = notes ? 'New note' : 'Add';
+  if (notes) {
+    // Typing in the open note saves on each pause; the list doesn't need redrawing for that.
+    if (!isNoteSelfEdit()) {
+      const restore = keepNoteFocus();
+      renderNotes($('tasks'), ctx);
+      refreshNote(ctx);
+      restore?.();
+    }
+  } else renderTasks($('tasks'), ctx);
   if (mark && document.activeElement === document.body) /** @type {HTMLElement | null} */ (document.querySelector(mark))?.focus();
 }
 
@@ -270,7 +284,8 @@ document.addEventListener('keydown', (event) => {
   if (typing || event.metaKey || event.ctrlKey || event.altKey || document.querySelector('dialog[open]')) return;
   if (event.key === 'q' || event.key === 'n') {
     event.preventDefault();
-    $('quick-add-input').focus();
+    if (ui.side === 'notes') ctx.createNote();
+    else $('quick-add-input').focus();
   } else if (event.key === '/') {
     event.preventDefault();
     search.focus();
@@ -287,14 +302,17 @@ store.subscribe((reason) => {
   }
   render();
   refreshTaskPanel($('task-dialog'), ctx);
-  refreshNotePanel($('note-dialog'), ctx);
+  if (ui.side === 'notes' && isNoteSelfEdit()) return;
+  refreshNote(ctx); // the drawer on the board (the list refreshes its open note itself)
 });
 
 // Notes added or changed by other apps (Obsidian, a transcription tool…) show up on return.
-window.addEventListener('focus', () => void store.rescanNotes(openNoteId($('note-dialog'))));
+window.addEventListener('focus', () => void store.rescanNotes(openNoteId()));
 
 // Shadow under the fixed top area once the tasks start scrolling beneath it.
 const main = /** @type {HTMLElement} */ (document.querySelector('.main'));
+// Its height, so an open note's toolbar can stick right below it.
+new ResizeObserver(([entry]) => main.style.setProperty('--top-h', `${Math.round(entry.target.getBoundingClientRect().height)}px`)).observe($('main-top'));
 main.addEventListener('scroll', () => main.classList.toggle('scrolled', main.scrollTop > 0), { passive: true });
 
 // Write immediately when the tab is hidden or closed (an open note sends its last keystrokes first).

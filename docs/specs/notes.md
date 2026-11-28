@@ -30,14 +30,14 @@ damaging a file another app owns. Recovery is the user's folder backups (Time Ma
 ### Sides and list
 
 1. When the user clicks **Notes** in the sidebar's Tasks | Notes switch, the main area lists notes,
-   the title reads "All notes", quick add says "Add a note…", and "Show completed tasks" is hidden.
+   the title reads "All notes", quick add says "New note…", and "Show completed tasks" is hidden.
    Switching back restores the tasks view, filters and layout exactly as they were.
 2. The notes side has its own saved views: "Save view" on the notes side creates a view that only
    appears under My views on the notes side.
 3. Notes are listed pinned first, then most recently edited first. Each row shows the title, the
    first line of text, its field values as the same chips tasks use, and when it was edited.
 4. Search matches note titles, body text and field values. Filters and Group by work as on tasks,
-   except Deadline, which notes don't use (not offered as a filter, group, or field).
+   with exactly the same fields, Deadline included.
 5. Board layout shows notes as cards in columns by the grouped field; the "+ Add note" box at the
    end of a group creates a note with that group's value.
 6. With no notes, the list says "No notes yet" and how to add one; with filters that match nothing,
@@ -46,8 +46,18 @@ damaging a file another app owns. Recovery is the user's folder backups (Time Ma
 ### Creating and editing
 
 7. Typing `Kickoff #ClientX @Ana` in quick add and pressing Enter creates a note titled "Kickoff"
-   with Project ClientX and Owner Ana, and opens it in the editor with the cursor in the body.
-8. The note panel shows title, fields (all except Deadline), a formatting toolbar and the body.
+   with Project ClientX and Owner Ana, and opens it with the cursor in the body.
+7a. Clicking the empty "New note…" box (or the New note button, or pressing `n`) starts a note
+   titled with the current date and time (`2026-11-28 14:05`), opens it at the top of the list
+   and puts the cursor in the body. The title can be changed like any other.
+7b. A note started that way isn't saved until something is written or set; folded while still
+   empty, it is discarded without a trace (no file, no Undo).
+7c. In the List layout, clicking a note expands it in place into the full editor; only one note
+   is open at a time, and opening another folds the first. Esc or the fold button folds it and
+   returns focus to its row. While it's open, rows keep their order (nothing jumps as it's
+   edited) and it stays visible even if it no longer matches the search or filters. In the Board
+   layout, a note opens in the drawer on the right instead.
+8. The open note shows title, every field tasks have (Deadline included), a formatting toolbar and the body.
    Toolbar: Heading, Subheading, Bold, Italic, Strikethrough, Link, Bulleted list, Numbered list,
    Checklist, Quote, Image, Make task. Buttons show their on/off state for the cursor position.
 9. Typing shortcuts convert as you type: `# ` heading, `## ` subheading, `- ` bullet,
@@ -59,7 +69,7 @@ damaging a file another app owns. Recovery is the user's folder backups (Time Ma
     a mention never replaces the note's project or owner. Esc closes the list and leaves the text as typed.
     `#12`, `C#`, emails and URLs never open the list.
 11. Removing a chip from the body does not remove the value from the note's fields.
-12. Pin/unpin from the row or the panel; delete from the row or the panel shows "Note deleted"
+12. Pin/unpin from the row or the open note; delete from the row or the open note shows "Note deleted"
     with Undo, which brings the note and its file back.
 
 ### Images

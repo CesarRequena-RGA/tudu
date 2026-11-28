@@ -59,7 +59,7 @@ export function renderViewActions(el, ctx) {
 export function renderFilters(el, ctx) {
   const { ui, store } = ctx;
 
-  const chips = groupableFields(store.data, ui.side).map((field) => {
+  const chips = groupableFields(store.data).map((field) => {
     const selected = ui.config.filters[field.id] ?? [];
     const choices =
       field.type === 'date'
@@ -95,7 +95,7 @@ export function renderFilters(el, ctx) {
 /** "Group: X" chip with a menu. @param {HTMLElement} el */
 export function renderGroupControl(el, ctx) {
   const { ui, store } = ctx;
-  const fields = groupableFields(store.data, ui.side);
+  const fields = groupableFields(store.data);
   const current = fields.find((f) => f.id === ui.config.groupBy);
   const options = [...(ui.config.layout === 'board' ? [] : [{ value: 'none', label: 'None' }]), ...fields.map((f) => ({ value: f.id, label: f.name }))];
 

@@ -540,8 +540,9 @@ export function createNoteEditor(options) {
       const text = block.isTextblock ? textOf(block) : '';
       return text ? [text] : [];
     },
-    focus(where = 'end') {
-      editor.commands.focus(where);
+    /** @param {'start' | 'end'} [where] without it, the cursor stays where it was */
+    focus(where) {
+      editor.commands.focus(where ?? null);
     },
     /** Sends any pending change now (e.g. before closing). */
     flush() {

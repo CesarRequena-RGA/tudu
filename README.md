@@ -47,12 +47,13 @@ Keyboard: `q` add a task (`n` on the Notes side) · `/` search · `Esc` close ·
 
 Switch to **Notes** at the top of the sidebar. Each side keeps its own views, filters and layout.
 
-- Type a title in the box (shortcuts like `#ClientX @Ana` set its fields) and press Enter: the note opens, ready to write.
+- Click **New note…** (or press `n`) and start writing: the note opens right in the list, titled with the date and time until you rename it. Or type a title with shortcuts (`Kickoff #ClientX @Ana`) and press Enter. A new note left empty is discarded.
+- Click a note to expand it in place; Esc or the ⌃ button folds it. On the Board layout notes open in a panel on the right.
 - Format with the toolbar, or type as you would in Notion: `# ` heading, `- ` bullet, `1. ` numbered, `[] ` or `- [ ] ` checkbox, `> ` quote, `**bold**`, `*italic*`, ⌘B, ⌘I, ⌘K for a link (⌘-click opens it).
 - In the text, `#word` and `@name` (after a space) show your projects and owners; pick one to insert a colored tag and add it to the note's fields. `# ` with a space is still a heading, and `#12`, `C#` or emails are left alone. Esc keeps what you typed as plain text.
 - Paste or drop a screenshot, or use the image button.
 - **Make task** turns the checklist items in the selection (or the line the cursor is on) into tasks, with the note's project and other values.
-- Notes are listed pinned first, then most recently edited. Notes don't use Deadline.
+- Notes are listed pinned first, then most recently edited. They have exactly the same fields as tasks, Deadline included.
 
 ## Where your data lives
 

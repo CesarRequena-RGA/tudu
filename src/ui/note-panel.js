@@ -1,176 +1,265 @@
-// The note drawer: title, fields, formatting toolbar and the rich-text body.
+// The open note: title, fields, formatting toolbar and the rich-text body.
+//
+// In the List layout a note opens in place: its row expands into the full editor, right in the
+// list. In the Board layout (columns are too narrow to write in) it opens in the drawer on the right.
+// Only one note is open at a time.
+//
 // The editor (vendor/editor.js, ~540 KB) is loaded the first time a note opens. If it can't load,
 // the body is shown as Markdown in a plain text box that still saves.
 
 import { suggestionsFor } from '../autocomplete.js';
 import { ensureOption, getField, toggleValue, valuesOf } from '../model.js';
-import { getNote, noteFields } from '../notes.js';
+import { getNote, noteFields, removeNote, sortNotes } from '../notes.js';
 import { fill, h, icon } from './dom.js';
 import { deleteNote, formatEdited } from './note-list.js';
 import { createTasks } from './quick-add.js';
 import { autoGrow, fieldRow } from './task-panel.js';
 
-/** True while the panel itself is saving, so it doesn't rebuild under the user's cursor. */
+/**
+ * @typedef {{ noteId: string, mode: 'inline' | 'drawer', root: HTMLElement,
+ *   parts: { title: HTMLElement, head: HTMLElement, fields: HTMLElement, body: HTMLElement, foot: HTMLElement },
+ *   api: any, order: string[] }} OpenNote
+ *   (`order`: the list order when the note opened, kept while it's open so rows don't jump as it's edited.)
+ */
+
+/** @type {OpenNote | null} */
+let open = null;
+/** True while the open note itself is saving: the list and the note don't rebuild under the cursor. */
 let selfEdit = false;
-/** The open note's editor (one at a time). */
-let current = /** @type {{ noteId: string, api: any } | null} */ (null);
 /** @type {Promise<any> | null} */
 let editorModule = null;
 
 const loadEditor = () => (editorModule ??= import('../../vendor/editor.js').catch((error) => ((editorModule = null), Promise.reject(error))));
+const dialog = () => /** @type {HTMLDialogElement} */ (document.getElementById('note-dialog'));
 
-/** @param {HTMLDialogElement} dialog */
-export function openNoteId(dialog) {
-  return dialog.open ? dialog.dataset.noteId ?? null : null;
+/** The id of the open note, or null. */
+export function openNoteId() {
+  return open?.noteId ?? null;
+}
+
+/** The note open in the list (not the drawer), for the list to show it expanded. */
+export function inlineNote() {
+  return open?.mode === 'inline' ? open : null;
+}
+
+/** True while a change comes from typing in the open note (the list doesn't need to re-render). */
+export function isNoteSelfEdit() {
+  return selfEdit;
 }
 
 /** Sends the open editor's last keystrokes to the store (before the tab hides or closes). */
 export function flushNotePanel() {
-  current?.api?.flush();
+  open?.api?.flush();
 }
 
 /**
- * @param {HTMLDialogElement} dialog @param {string} noteId
- * @param {{ focusBody?: boolean }} [options] focusBody: put the cursor in the text (new notes)
+ * Opens a note: expanded in the list, or in the drawer for the Board layout.
+ * @param {string} noteId @param {{ focusBody?: boolean }} [options] focusBody: cursor in the text (new notes)
  */
-export function openNotePanel(dialog, ctx, noteId, { focusBody = false } = {}) {
-  if (dialog.dataset.noteId !== noteId) forget(dialog);
-  dialog.dataset.noteId = noteId;
-  build(dialog, ctx, { focusBody });
-  if (!dialog.open) {
-    dialog.showModal();
-    dialog.onclick = (event) => {
-      if (event.target === dialog) dialog.close();
-    };
-    dialog.onclose = () => {
-      const id = dialog.dataset.noteId ?? '';
-      forget(dialog);
-      delete dialog.dataset.noteId;
-      // The list re-rendered while the note was open: return focus to its row (or to quick add).
-      const row = document.querySelector(`#tasks li[data-id="${CSS.escape(id)}"] .note-title`);
-      /** @type {HTMLElement | null} */ (row ?? document.getElementById('quick-add-input'))?.focus();
-    };
-  }
-  if (!focusBody) /** @type {HTMLElement | null} */ (dialog.querySelector('.panel-title'))?.focus();
-}
-
-function teardown() {
-  current?.api?.destroy();
-  current = null;
-}
-
-/** @param {HTMLDialogElement} dialog */
-function forget(dialog) {
-  teardown();
-  delete /** @type {any} */ (dialog)._parts;
-}
-
-/** After any data change: refresh the header and fields, never the editor the user is typing in. */
-export function refreshNotePanel(dialog, ctx) {
-  if (!dialog.open || selfEdit) return;
-  if (!getNote(ctx.store.data, dialog.dataset.noteId ?? '')) return dialog.close();
-  build(dialog, ctx, {});
-}
-
-function build(dialog, ctx, { focusBody = false }) {
-  const { store } = ctx;
-  const note = getNote(store.data, dialog.dataset.noteId ?? '');
+export function openNote(ctx, noteId, { focusBody = false } = {}) {
+  const mode = ctx.ui.config.layout === 'board' ? 'drawer' : 'inline';
+  if (open?.noteId === noteId && open.mode === mode) return focusOpenNote(focusBody);
+  if (open) closeNote(ctx, { restoreFocus: false });
+  const note = getNote(ctx.store.data, noteId);
   if (!note) return;
 
-  /**
-   * Saves a change and marks the note edited. The note is looked up by id each time: loading the
-   * folder or an import can replace the note object while the editor stays open.
-   * Pass rebuild=true when the panel layout must change.
-   * @param {(data: import('../model.js').Data, note: import('../notes.js').Note) => void} mutate
-   */
-  const noteId = note.id;
-  const edit = (mutate, rebuild = false) => {
-    selfEdit = !rebuild;
-    try {
-      store.update((data) => {
-        const live = getNote(data, noteId);
-        if (!live) return;
-        mutate(data, live);
-        live.updated = new Date().toISOString();
-      });
-    } finally {
-      selfEdit = false;
-    }
-  };
+  const root = mode === 'drawer' ? dialog() : h('div', { class: 'note-open', role: 'region' });
+  open = { noteId, mode, root, parts: buildParts(root), api: null, order: sortNotes(ctx.store.data.notes).map((n) => n.id) };
+  mountEditor(open, note, ctx, focusBody);
 
-  // Fixed sections: refreshes rebuild header, fields and footer, never the editor (moving it would
-  // take the focus away while typing).
-  let parts = /** @type {{ head: HTMLElement, fields: HTMLElement, body: HTMLElement, foot: HTMLElement } | undefined} */ (/** @type {any} */ (dialog)._parts);
-  if (!parts || parts.body.dataset.noteId !== note.id) {
-    parts = {
-      head: h('div', { class: 'note-head' }),
-      fields: h('section', { class: 'panel-fields', 'aria-label': 'Fields' }),
-      body: h('section', { class: 'note-editor', 'aria-label': 'Note text', dataset: { noteId: note.id } }),
-      foot: h('p', { class: 'muted small panel-foot' }),
+  if (mode === 'drawer') {
+    const d = dialog();
+    d.onclick = (event) => {
+      if (event.target === d) d.close();
     };
-    /** @type {any} */ (dialog)._parts = parts;
-    fill(dialog, h('h2', { id: 'note-dialog-title', class: 'visually-hidden' }), parts.head, parts.fields, parts.body, parts.foot);
-    mountEditor(parts.body, note, dialog, ctx, edit, focusBody);
+    d.onclose = () => open?.mode === 'drawer' && closeNote(ctx);
+    refreshNote(ctx);
+    if (!d.open) d.showModal();
+  } else {
+    root.addEventListener('keydown', (event) => {
+      // Escape anywhere in the open note folds it (the editor handles its own Escape).
+      if (event.key === 'Escape' && !event.defaultPrevented && !(/** @type {HTMLElement} */ (event.target).closest('.note-body'))) {
+        event.preventDefault();
+        closeNote(ctx);
+      }
+    });
+    ctx.render(); // the list shows the row expanded, and refreshes the note's header and fields
+    root.scrollIntoView({ block: 'nearest' });
   }
-  /** @type {HTMLElement} */ (dialog.querySelector('#note-dialog-title')).textContent = `Note: ${note.title || 'Untitled'}`;
+  if (!focusBody) /** @type {HTMLElement | null} */ (root.querySelector('.panel-title'))?.focus();
+}
+
+/**
+ * Closes (folds) the open note. A new note left empty is discarded.
+ * @param {{ restoreFocus?: boolean }} [options]
+ */
+export function closeNote(ctx, { restoreFocus = true } = {}) {
+  if (!open) return;
+  const { noteId, mode } = open;
+  open.api?.destroy(); // sends the last keystrokes
+  open = null;
+  if (mode === 'drawer' && dialog().open) dialog().close();
+  const note = getNote(ctx.store.data, noteId);
+  if (note?.draft) ctx.store.update((data) => removeNote(data, noteId));
+  else ctx.render();
+  if (!restoreFocus) return;
+  const row = document.querySelector(`#tasks li[data-id="${CSS.escape(noteId)}"] .note-title`);
+  /** @type {HTMLElement | null} */ (row ?? document.getElementById('quick-add-input'))?.focus();
+}
+
+/** List order to use while a note is open (so rows don't jump as it's edited), or null. */
+export function frozenOrder() {
+  return open?.order ?? null;
+}
+
+function focusOpenNote(focusBody) {
+  if (!open) return;
+  if (focusBody) open.api?.focus('end');
+  else /** @type {HTMLElement | null} */ (open.root.querySelector('.panel-title'))?.focus();
+}
+
+/** The fixed sections of an open note. Refreshes rebuild head, fields and foot, never the editor. */
+function buildParts(root) {
+  const parts = {
+    title: h('h2', { class: 'visually-hidden', id: root.id === 'note-dialog' ? 'note-dialog-title' : null }),
+    head: h('div', { class: 'note-head' }),
+    fields: h('section', { class: 'panel-fields', 'aria-label': 'Fields' }),
+    body: h('section', { class: 'note-editor', 'aria-label': 'Note text' }),
+    foot: h('p', { class: 'muted small panel-foot' }),
+  };
+  fill(root, parts.title, parts.head, parts.fields, parts.body, parts.foot);
+  return parts;
+}
+
+/**
+ * Saves a change to the open note and marks it edited (and no longer a draft). The note is looked
+ * up by id each time: loading the folder or an import can replace the note object while it's open.
+ * Pass rebuild=true when the header or fields must change.
+ * @param {(data: import('../model.js').Data, note: import('../notes.js').Note) => void} mutate
+ */
+function editNote(ctx, noteId, mutate, rebuild = false) {
+  selfEdit = !rebuild;
+  try {
+    ctx.store.update((data) => {
+      const live = getNote(data, noteId);
+      if (!live) return;
+      mutate(data, live);
+      live.updated = new Date().toISOString();
+      delete live.draft;
+    });
+  } finally {
+    selfEdit = false;
+  }
+}
+
+/**
+ * Remembers where focus is inside the open note, so it can come back after the list re-renders
+ * (re-inserting the expanded row moves it in the page, which drops focus).
+ * @returns {(() => void) | null}
+ */
+export function keepNoteFocus() {
+  const root = open?.root;
+  const el = /** @type {HTMLElement | null} */ (document.activeElement);
+  if (!open || open.mode !== 'inline' || !root || !el || !root.contains(el)) return null;
+  const api = open.api;
+  if (el.closest('.note-body')) return () => api?.focus();
+  if (el.id) {
+    const start = /** @type {any} */ (el).selectionStart;
+    const end = /** @type {any} */ (el).selectionEnd;
+    const id = el.id;
+    return () => {
+      const next = /** @type {any} */ (document.getElementById(id));
+      next?.focus();
+      if (typeof start === 'number') next?.setSelectionRange?.(start, end);
+    };
+  }
+  return null;
+}
+
+/** After any data change: refresh the open note's header and fields (not while it's typing). */
+export function refreshNote(ctx) {
+  if (!open || selfEdit) return;
+  const note = getNote(ctx.store.data, open.noteId);
+  if (!note) {
+    const was = open;
+    open = null;
+    was.api?.destroy();
+    if (was.mode === 'drawer' && dialog().open) dialog().close();
+    return;
+  }
+  const { parts, root, mode } = open;
+  const noteId = note.id;
+  const title = note.title || 'Untitled';
+  parts.title.textContent = `Note: ${title}`;
+  if (mode === 'inline') root.setAttribute('aria-label', `Note: ${title}`);
+
   const oldTitle = /** @type {HTMLTextAreaElement | null} */ (parts.head.querySelector('.panel-title'));
   const titleHasFocus = Boolean(oldTitle) && document.activeElement === oldTitle;
+  const titleId = `note-title-${mode}`;
+
+  const actions = h(
+    'div',
+    { class: 'panel-header-actions' },
+    h(
+      'button',
+      {
+        type: 'button',
+        class: 'btn btn-sm pin-btn',
+        'aria-pressed': String(note.pinned), // the state; the name stays "Pin"
+        onclick: () => ctx.store.update(() => (note.pinned = !note.pinned)),
+      },
+      icon('pin', 14),
+      'Pin',
+    ),
+    h(
+      'button',
+      {
+        type: 'button',
+        class: 'icon-btn',
+        'aria-label': 'Delete note',
+        onclick: () => {
+          const current = getNote(ctx.store.data, noteId);
+          closeNote(ctx, { restoreFocus: false });
+          if (current && !current.draft) deleteNote(current, ctx);
+        },
+      },
+      icon('trash'),
+    ),
+    h(
+      'button',
+      { type: 'button', class: 'icon-btn', 'aria-label': mode === 'inline' ? 'Fold note' : 'Close', title: mode === 'inline' ? 'Fold (Esc)' : 'Close (Esc)', onclick: () => closeNote(ctx) },
+      icon(mode === 'inline' ? 'chevronUp' : 'x'),
+    ),
+  );
 
   fill(parts.head,
     h(
-      'header',
-      { class: 'panel-header' },
-      h(
-        'button',
-        {
-          type: 'button',
-          class: 'btn pin-btn',
-          'aria-pressed': String(note.pinned), // the state; the name stays "Pin"
-          onclick: () => store.update(() => (note.pinned = !note.pinned)),
-        },
-        icon('pin', 16),
-        'Pin',
-      ),
-      h(
-        'div',
-        { class: 'panel-header-actions' },
-        h(
-          'button',
-          {
-            type: 'button',
-            class: 'icon-btn',
-            'aria-label': 'Delete note',
-            onclick: () => {
-              dialog.close();
-              deleteNote(note, ctx);
-            },
+      'div',
+      { class: 'note-head-row' },
+      h('label', { class: 'visually-hidden', for: titleId }, 'Title'),
+      autoGrow(
+        h('textarea', {
+          id: titleId,
+          class: 'panel-title',
+          rows: 1,
+          value: note.title,
+          placeholder: 'Note title',
+          oninput: (e) => editNote(ctx, noteId, (_data, live) => (live.title = e.target.value)),
+          onkeydown: (e) => {
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
+            open?.api?.focus('start');
           },
-          icon('trash'),
-        ),
-        h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Close', onclick: () => dialog.close() }, icon('x')),
+        }),
       ),
-    ),
-    h('label', { class: 'visually-hidden', for: 'note-title' }, 'Title'),
-    autoGrow(
-      h('textarea', {
-        id: 'note-title',
-        class: 'panel-title',
-        rows: 1,
-        value: note.title,
-        placeholder: 'Note title',
-        oninput: (e) => edit((_data, live) => (live.title = e.target.value)),
-        onkeydown: (e) => {
-          if (e.key !== 'Enter') return;
-          e.preventDefault();
-          current?.api?.focus('start');
-        },
-      }),
+      actions,
     ),
   );
-  fill(parts.fields, noteFields(store.data).map((field) => fieldRow(field, note, edit, ctx)));
+  fill(parts.fields, noteFields(ctx.store.data).map((field) => fieldRow(field, note, (mutate, rebuild) => editNote(ctx, noteId, mutate, rebuild), ctx)));
+  const { store } = ctx;
   fill(parts.foot,
     `Edited ${formatEdited(note.updated, ctx.today())}`,
-    note.file && store.notesInFolder ? ` · ${store.folderName}/notes/${note.file}` : store.notesInFolder ? '' : ' · saved in this browser',
+    note.draft ? ' · not saved until you write something' : note.file && store.notesInFolder ? ` · ${store.folderName}/notes/${note.file}` : store.notesInFolder ? '' : ' · saved in this browser',
   );
   if (titleHasFocus) {
     const next = /** @type {HTMLTextAreaElement} */ (parts.head.querySelector('.panel-title'));
@@ -180,19 +269,21 @@ function build(dialog, ctx, { focusBody = false }) {
 }
 
 /** Puts the toolbar and editor (or the plain-text fallback) into the body section. */
-function mountEditor(section, note, dialog, ctx, edit, focusBody) {
+function mountEditor(state, note, ctx, focusBody) {
   const { store } = ctx;
-  teardown();
+  const section = state.parts.body;
+  const noteId = note.id;
   const host = h('div', { class: 'note-editor-host' });
   const loading = h('p', { class: 'muted small note-loading', role: 'status' });
   fill(section, loading, host);
   // Text added after the status element exists, so screen readers announce it.
   requestAnimationFrame(() => loading.isConnected && (loading.textContent = 'Loading editor…'));
+  const edit = (mutate, rebuild = false) => editNote(ctx, noteId, mutate, rebuild);
 
   loadEditor()
     .then(({ createNoteEditor }) => {
       // The user may have closed this note (or opened another) while the editor loaded.
-      if (!dialog.open || dialog.dataset.noteId !== note.id || !section.isConnected) return;
+      if (open !== state) return;
       const fieldFor = (char) => (char === '@' ? 'owner' : 'project');
       const api = createNoteEditor({
         element: host,
@@ -216,32 +307,35 @@ function mountEditor(section, note, dialog, ctx, edit, focusBody) {
         resolveImage: (src) => store.imageUrl(src),
         saveImages: async (files) => {
           try {
-            return await Promise.all(files.map((file) => store.saveImage(note, file)));
+            const live = getNote(store.data, noteId) ?? note;
+            return await Promise.all(files.map((file) => store.saveImage(live, file)));
           } catch (error) {
             ctx.toast(`Couldn’t save the image: ${error?.message ?? 'unknown error'}`);
             return [];
           }
         },
         askLink: (currentHref) => window.prompt('Link address (leave empty to remove the link)', currentHref),
-        onEscape: () => dialog.close(),
+        onEscape: () => closeNote(ctx),
       });
-      current = { noteId: note.id, api };
+      state.api = api;
       loading.remove();
-      section.prepend(toolbar(api, note, ctx));
+      section.prepend(toolbar(api, noteId, ctx));
       if (focusBody) api.focus('end');
     })
     .catch(() => {
+      if (open !== state) return;
       // Offline on first use, or the file is missing: edit the Markdown directly.
       fill(section,
         h('p', { class: 'banner banner-error small', role: 'alert' }, 'The editor couldn’t load, so this note is shown as plain Markdown. Changes still save.'),
-        h('label', { class: 'visually-hidden', for: 'note-markdown' }, 'Note text (Markdown)'),
-        autoGrow(h('textarea', { id: 'note-markdown', class: 'note-markdown', value: note.body, oninput: (e) => edit((_data, live) => (live.body = e.target.value)) })),
+        h('label', { class: 'visually-hidden', for: `note-markdown-${state.mode}` }, 'Note text (Markdown)'),
+        autoGrow(h('textarea', { id: `note-markdown-${state.mode}`, class: 'note-markdown', value: note.body, oninput: (e) => edit((_data, live) => (live.body = e.target.value)) })),
       );
+      if (focusBody) /** @type {HTMLElement | null} */ (section.querySelector('textarea'))?.focus();
     });
 }
 
 /** The formatting toolbar. Buttons show whether the format is on where the cursor is. */
-function toolbar(api, note, ctx) {
+function toolbar(api, noteId, ctx) {
   const button = (name, label, content, shortcut) =>
     h(
       'button',
@@ -297,7 +391,7 @@ function toolbar(api, note, ctx) {
         'aria-label': 'Make task',
         title: 'Turn the checklist items in the selection (or the current line) into tasks',
         onmousedown: (e) => e.preventDefault(),
-        onclick: () => makeTasks(api, note, ctx),
+        onclick: () => makeTasks(api, noteId, ctx),
       },
       icon('totask', 16),
       h('span', null, 'Make task'),
@@ -340,10 +434,12 @@ function rovingFocus(bar) {
 }
 
 /** Creates one task per selected checklist item (or the current line), with the note's values. */
-function makeTasks(api, note, ctx) {
+function makeTasks(api, noteId, ctx) {
   const lines = api.selectedLines();
   if (!lines.length) return ctx.toast('Put the cursor on a checklist item (or select several) first');
   const data = ctx.store.data;
+  const note = getNote(data, noteId);
+  if (!note) return;
   /** @type {Record<string, string | string[]>} */
   const preset = {};
   for (const field of noteFields(data)) if (field.type === 'select' && note.values[field.id]) preset[field.id] = note.values[field.id];

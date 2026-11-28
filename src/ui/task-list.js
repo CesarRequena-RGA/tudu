@@ -1,7 +1,7 @@
 // Renders tasks as a list or a board, with drag and drop.
 
 import { bucketOf, formatDate } from '../dates.js';
-import { getField, getTask, moveTask, removeTask, replaceValue, setDone, valuesOf } from '../model.js';
+import { getField, getTask, moveTask, removeTask, replaceValue, setDone, setValue, valuesOf } from '../model.js';
 import { activeFilterCount, buildGroups, valueForGroup } from '../query.js';
 import { fill, h, icon } from './dom.js';
 import { createTask } from './quick-add.js';
@@ -155,6 +155,8 @@ function renderTask(task, ctx, groupKey) {
         { type: 'button', class: 'icon-btn task-delete', 'aria-label': `Delete “${task.title}”`, onclick: () => deleteTask(task, ctx) },
         icon('trash', 16),
       ),
+      // Last, so a flagged task's red flag sits flush right even when the delete button is hidden.
+      flagButton(task, ctx),
     ),
     showSubs &&
       visibleSubs.length > 0 &&
@@ -187,7 +189,12 @@ function renderMeta(task, ctx, today, subDone, groupKey) {
     .flatMap((field) => {
       if (field.type !== 'select') return [task.values[field.id]].map((value) => fieldTag(field, value, today));
       // The group header already shows the grouped-by value; show only the task's other values.
-      const values = valuesOf(task, field.id).filter((id) => !(field.id === groupBy && id === groupKey));
+      const values = valuesOf(task, field.id).filter(
+        (id) =>
+          !(field.id === groupBy && id === groupKey) &&
+          // High importance is shown by the red flag button instead of a tag.
+          !(field.id === 'importance' && id === HIGH),
+      );
       return values.map((value) => fieldTag(field, value, today));
     })
     .filter(Boolean);
@@ -285,6 +292,31 @@ function completeTask(task, li, ctx) {
     apply();
     ctx.toast('Task completed', { label: 'Undo', onClick: () => ctx.store.update(() => setDone(task, false)) });
   }, 280);
+}
+
+const HIGH = 'high';
+
+/**
+ * Quick flag: one click marks the task as High importance, another clears it.
+ * Hidden until hover, but always visible (red, filled) on flagged tasks.
+ */
+function flagButton(task, ctx) {
+  const high = getField(ctx.store.data, 'importance')?.options.find((o) => o.id === HIGH);
+  if (!high) return null; // the High option was deleted in Fields & tags
+  const on = task.values.importance === HIGH;
+  return h(
+    'button',
+    {
+      type: 'button',
+      class: `icon-btn task-flag${on ? ' on' : ''}`,
+      style: { '--flag': high.color },
+      'aria-pressed': String(on),
+      'aria-label': on ? `Remove high importance from “${task.title}”` : `Mark “${task.title}” as high importance`,
+      title: on ? 'Remove high importance' : 'Mark as high importance',
+      onclick: () => ctx.store.update((data) => setValue(data, task, 'importance', on ? null : HIGH)),
+    },
+    icon('flag', 16),
+  );
 }
 
 function deleteTask(task, ctx) {

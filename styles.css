@@ -914,12 +914,25 @@ kbd {
 .date-tomorrow {
   color: var(--date-tomorrow);
 }
-.task-delete {
+.task-delete,
+.task-flag {
   opacity: 0;
 }
 .task-row:hover .task-delete,
-.task-delete:focus-visible {
+.task-delete:focus-visible,
+.task-row:hover .task-flag,
+.task-flag:focus-visible,
+.task-flag.on {
   opacity: 1;
+}
+.task-flag:hover {
+  color: var(--flag);
+}
+.task-flag.on {
+  color: var(--flag);
+}
+.task-flag.on .icon {
+  fill: var(--flag);
 }
 .task.done .task-title,
 .subtask.done .task-title,
@@ -1324,7 +1337,8 @@ dialog::backdrop {
     flex-basis: 100%;
   }
 
-  .task-delete {
+  .task-delete,
+  .task-flag {
     opacity: 1;
   }
 }

@@ -7,6 +7,7 @@ A simple, friendly to-do app that runs in your browser and saves your tasks to *
 - Pick-list values act as colored tags you add as you go. Any pick-list (except Importance) can allow **multiple values**, e.g. a task in two projects
 - Filters (show only or hide values), search, grouping by any field, each group with its own “+ Add task”
 - New tasks go to the top; drag and drop to reorder
+- One-click red flag on any task to mark it High importance (click again to clear)
 - **List** and **Board** layouts with fixed-width columns. Dragging a card between columns changes its value
 - **All tasks** plus your own saved views. When you change filters, grouping or layout, “Unsaved changes” appears next to the title with Save / Reset
 - Completed tasks disappear (with Undo). Turn on **Show completed tasks** in the sidebar to see them

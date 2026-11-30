@@ -522,7 +522,7 @@ textarea:focus {
 }
 /* Title, views and filters share one tinted panel, set apart from the tasks below. */
 .view-header {
-  padding: 16px 20px 18px;
+  padding: 12px 12px 12px 20px;
   border-radius: 12px;
   background: var(--bg-panel);
 }
@@ -530,19 +530,12 @@ textarea:focus {
 .view-header .chip-btn:not(.active) {
   background: var(--bg);
 }
-.toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-top: 14px;
-}
 .search {
   position: relative;
   display: flex;
   align-items: center;
-  flex: 0 1 240px;
-  min-width: 160px;
+  flex: 0 1 200px;
+  min-width: 140px;
 }
 .search .icon {
   position: absolute;
@@ -577,14 +570,13 @@ kbd {
 }
 .filters {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
 }
+/* Search, Filters, Group and List/Board share the title's line. */
 .display-controls {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
+  min-width: 0;
 }
 .display-controls .seg {
   background: transparent;
@@ -627,6 +619,78 @@ kbd {
 }
 .chip-btn.active .chip-value {
   color: var(--accent);
+}
+.filters-btn {
+  padding: 0 10px;
+}
+.filter-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* The Filters menu: one foldable row per field. */
+.filters-menu {
+  width: 260px;
+}
+.filters-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-right: 2px;
+}
+.filters-head .popover-title {
+  padding-bottom: 4px;
+}
+.filter-field + .filter-field {
+  border-top: 1px solid var(--border);
+}
+.filter-field-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  text-align: left;
+}
+.filter-field-btn:hover {
+  background: var(--bg-hover);
+}
+.filter-field-name {
+  font-weight: 500;
+}
+.filter-field-value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+  font-weight: 600;
+  color: var(--accent-ink);
+}
+.filter-field-btn .icon {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  transition: transform 0.15s;
+}
+.filter-field-btn[aria-expanded='true'] .icon {
+  transform: rotate(180deg);
+}
+.filter-field-body {
+  padding: 2px 0 8px;
 }
 
 .popover {
@@ -1856,8 +1920,21 @@ dialog::backdrop {
   .seg-label {
     display: none;
   }
-  .search {
+  /* On a phone the controls drop under the title, with search taking the spare width. */
+  .display-controls {
     flex-basis: 100%;
+  }
+  .search {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  /* Filters and Group go icon-only there; their aria-labels still name them. */
+  .display-controls .ctl-label,
+  .search kbd {
+    display: none;
+  }
+  .quiet-btn {
+    padding: 0 8px;
   }
 
   .task-delete,

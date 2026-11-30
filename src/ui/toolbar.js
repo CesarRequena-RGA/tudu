@@ -1,6 +1,7 @@
 // The view header, one line:
 //   Title · unsaved-changes actions ........ Search · Filters · Group by · List | Board
 // All filters live in one "Filters" menu, so the bar stays short however many fields there are.
+// The controls are icons; each names itself with a data-tip tooltip (see installTooltips).
 
 import { BUCKETS } from '../dates.js';
 import { sameViewConfig } from '../model.js';
@@ -19,6 +20,7 @@ export function renderLayoutSwitch(el, ctx) {
         type: 'button',
         class: 'seg-btn',
         'aria-pressed': String(config.layout === layout),
+        'data-tip': label,
         onclick: () => {
           // A board needs columns: default to grouping by project.
           const groupBy = layout === 'board' && config.groupBy === 'none' ? 'project' : config.groupBy;
@@ -26,7 +28,7 @@ export function renderLayoutSwitch(el, ctx) {
         },
       },
       icon(layout, 16),
-      h('span', { class: 'seg-label' }, label),
+      h('span', { class: 'visually-hidden' }, label),
     );
   fill(el, h('div', { class: 'seg', role: 'group', 'aria-label': 'Layout' }, button('list', 'List'), button('board', 'Board')));
 }
@@ -65,10 +67,10 @@ export function renderFilters(el, ctx) {
         class: `chip-btn filters-btn${count ? ' active' : ''}`,
         ...menuButtonAttrs('filters'),
         'aria-label': count ? `Filters, ${count} active` : 'Filters',
+        'data-tip': count ? `Filters · ${count} active` : 'Filters',
         onclick: (event) => openFilters(event.currentTarget, ctx),
       },
-      icon('filter', 14),
-      h('span', { class: 'ctl-label' }, 'Filters'),
+      icon('filter', 16),
       count > 0 && h('span', { class: 'filter-count', 'aria-hidden': 'true' }, count),
     ),
   );
@@ -89,6 +91,7 @@ export function renderGroupControl(el, ctx) {
         class: `quiet-btn${current ? ' active' : ''}`,
         ...menuButtonAttrs('group'),
         'aria-label': `Group by: ${current?.name ?? 'None'}`,
+        'data-tip': current ? `Grouped by ${current.name}` : 'Group',
         onclick: (event) =>
           openPopover(event.currentTarget, 'group', [
             h('p', { class: 'popover-title' }, 'Group by'),
@@ -118,9 +121,7 @@ export function renderGroupControl(el, ctx) {
             ),
           ]),
       },
-      icon('group', 14),
-      h('span', { class: 'ctl-label' }, current ? 'Grouped by' : 'Group'),
-      current && h('span', { class: 'quiet-value ctl-label' }, current.name),
+      icon('group', 16),
       icon('chevron', 14),
     ),
   );
@@ -278,4 +279,16 @@ function openSaveView(anchor, ctx) {
       h('button', { type: 'submit', class: 'btn btn-sm primary' }, 'Save view'),
     ),
   ]);
+}
+
+/**
+ * Esc hides the [data-tip] tooltip under the pointer or on the focused control (WCAG 1.4.13);
+ * it comes back once the pointer moves onto something else or focus moves.
+ */
+export function installTooltips() {
+  const root = document.documentElement;
+  document.addEventListener('keydown', (event) => event.key === 'Escape' && root.classList.add('tips-off'), true);
+  const reset = () => root.classList.remove('tips-off');
+  document.addEventListener('pointerover', reset);
+  document.addEventListener('focusin', reset);
 }

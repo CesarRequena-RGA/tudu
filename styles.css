@@ -431,10 +431,6 @@ textarea:focus {
   background: var(--bg-hover);
   color: var(--text);
 }
-.quiet-value {
-  font-weight: 600;
-  color: var(--text);
-}
 .btn-sm {
   height: 28px;
   padding: 0 10px;
@@ -534,7 +530,7 @@ textarea:focus {
   position: relative;
   display: flex;
   align-items: center;
-  flex: 0 1 200px;
+  flex: 0 1 240px;
   min-width: 140px;
 }
 .search .icon {
@@ -585,6 +581,62 @@ kbd {
 .display-controls .seg-btn[aria-pressed='true'] {
   background: var(--bg-hover);
   box-shadow: none;
+}
+/* Icon-only controls: Filters, Group and List/Board name themselves in a tooltip. */
+.display-controls .seg-btn {
+  padding: 0 10px;
+}
+.display-controls .quiet-btn {
+  gap: 4px;
+  padding: 0 8px;
+}
+.display-controls .quiet-btn.active {
+  color: var(--accent-ink);
+}
+
+/* Short tooltip for icon buttons ([data-tip]): on hover and keyboard focus, after a short delay.
+   It hangs from the button itself (a transparent top border bridges the gap), so the pointer can
+   move onto it; Esc hides it (installTooltips). Hidden while the button's menu is open. */
+[data-tip] {
+  position: relative;
+}
+[data-tip]::after {
+  content: attr(data-tip);
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  z-index: 30;
+  transform: translateX(-50%);
+  padding: 4px 8px;
+  border-top: 6px solid transparent;
+  /* Taller top radii so the corners stay round inside the transparent bridge. */
+  border-radius: 6px / 12px 12px 6px 6px;
+  background: var(--text) padding-box;
+  color: var(--bg);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: nowrap;
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 0.1s, visibility 0.1s;
+}
+@media (hover: hover) {
+  [data-tip]:hover::after {
+    visibility: visible;
+    opacity: 1;
+    transition-delay: 0.35s;
+  }
+}
+[data-tip]:focus-visible::after {
+  visibility: visible;
+  opacity: 1;
+}
+.tips-off [data-tip]::after,
+[data-tip][aria-expanded='true']::after {
+  visibility: hidden;
+  opacity: 0;
+  transition-delay: 0s;
 }
 .chip-btn {
   display: inline-flex;
@@ -1917,9 +1969,6 @@ dialog::backdrop {
   .menu-btn {
     display: inline-grid;
   }
-  .seg-label {
-    display: none;
-  }
   /* On a phone the controls drop under the title, with search taking the spare width. */
   .display-controls {
     flex-basis: 100%;
@@ -1928,13 +1977,9 @@ dialog::backdrop {
     flex: 1 1 auto;
     min-width: 0;
   }
-  /* Filters and Group go icon-only there; their aria-labels still name them. */
-  .display-controls .ctl-label,
+  /* No keyboard shortcut hint on a phone. */
   .search kbd {
     display: none;
-  }
-  .quiet-btn {
-    padding: 0 8px;
   }
 
   .task-delete,

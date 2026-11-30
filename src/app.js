@@ -13,7 +13,7 @@ import { openTaskPanel, refreshTaskPanel } from './ui/task-panel.js';
 import { renderTasks } from './ui/task-list.js';
 import { createNote, renderNotes } from './ui/note-list.js';
 import { closeNote, flushNotePanel, isNoteEditing, keepNoteFocus, openNote, openNoteId, refreshNote } from './ui/note-panel.js';
-import { renderFilters, renderGroupControl, renderLayoutSwitch, renderViewActions } from './ui/toolbar.js';
+import { installTooltips, renderFilters, renderGroupControl, renderLayoutSwitch, renderViewActions } from './ui/toolbar.js';
 
 const UI_KEY = 'simple-todo:ui';
 const $ = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
@@ -264,6 +264,8 @@ menuBtn.addEventListener('click', () => {
 $('scrim').addEventListener('click', closeSidebar);
 
 // ---- Keyboard shortcuts ---------------------------------------------------
+
+installTooltips();
 
 document.addEventListener('keydown', (event) => {
   const target = /** @type {HTMLElement} */ (event.target);

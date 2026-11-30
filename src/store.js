@@ -358,6 +358,9 @@ export function createStore(io = storage) {
       if (!folder) return;
       try {
         if (await io.hasPermission(folder, true)) await syncFromFolder();
+        // The browser said no without asking (dismissed before, or blocked in site settings):
+        // say so and offer the folder picker, which grants access again.
+        else setStatus('error', `The browser didn’t allow access to “${folder.name}”. Choose the folder again to keep saving there.`);
       } catch (error) {
         setStatus('error', error?.message ?? 'Could not open folder');
       }

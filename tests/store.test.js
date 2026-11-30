@@ -111,7 +111,7 @@ function fileHandle(item) {
 }
 
 /** A store connected to `folder`, with browser storage faked in memory. */
-async function connected(folder, { localNotes = [] } = {}) {
+async function connected(folder, { localNotes = [], permission = async () => true } = {}) {
   let local = localNotes;
   const io = {
     ...storage,
@@ -120,7 +120,7 @@ async function connected(folder, { localNotes = [] } = {}) {
     readLocalNotes: () => local,
     writeLocalNotes: (files) => (local = files),
     getSavedFolder: async () => folder,
-    hasPermission: async () => true,
+    hasPermission: permission,
     getLocalAttachment: async () => null,
     listLocalAttachments: async () => new Set(),
   };
@@ -286,4 +286,13 @@ test('a draft note (nothing written yet) gets no file until it is edited', async
   });
   await store.settled();
   assert.deepEqual(await folder.list(), ['2026-11-28 10-42.md']);
+});
+
+test('Reconnect says so when the browser refuses access without asking', async () => {
+  const folder = new FakeDir('Todos');
+  const store = await connected(folder, { permission: async () => false });
+  assert.equal(store.status, 'needs-permission');
+  await store.reconnect();
+  assert.equal(store.status, 'error');
+  assert.match(store.errorMessage, /Todos/);
 });

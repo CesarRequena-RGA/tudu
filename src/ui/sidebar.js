@@ -42,7 +42,7 @@ export function renderSidebar(el, ctx) {
     );
 
   fill(el,
-    h('div', { class: 'brand' }, h('img', { src: 'icons/icon.svg', alt: '', width: 24, height: 24 }), 'TuDú'),
+    h('div', { class: 'brand' }, h('img', { src: 'icons/icon.svg', alt: '', width: 40, height: 40 }), 'TuDú'),
     sideSwitch(ctx),
     h('nav', { 'aria-label': notes ? 'Note views' : 'Task views' }, h('ul', { class: 'nav' }, viewLink(builtin, builtin.icon, false))),
     h(

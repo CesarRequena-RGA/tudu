@@ -19,7 +19,7 @@ import { autoGrow, fieldRow } from './task-panel.js';
 /**
  * @typedef {{ noteId: string, mode: 'inline' | 'drawer', root: HTMLElement,
  *   parts: { title: HTMLElement, head: HTMLElement, fields: HTMLElement, body: HTMLElement, foot: HTMLElement },
- *   api: any, order: string[] }} OpenNote
+ *   api: any, order: string[], unlisten?: () => void }} OpenNote
  *   (`order`: the list order when the note opened, kept while it's open so rows don't jump as it's edited.)
  */
 
@@ -101,9 +101,40 @@ export function openNote(ctx, noteId, { focusBody = false } = {}) {
         closeNote(ctx);
       }
     });
+    open.unlisten = foldOnClickOutside(ctx, root);
     ctx.render(); // the list shows the row expanded, and refreshes the note's header and fields
     root.scrollIntoView({ block: 'nearest' });
   }
+}
+
+/**
+ * A click anywhere outside the open note folds it. Both the press and the release must be outside
+ * (selecting text from inside the note and letting go outside doesn't fold it), and clicks in menus,
+ * suggestions and dialogs that belong to the note (they live outside it in the page) don't count.
+ * Runs in the capture phase, before the clicked control: clicking another note's title folds this
+ * one, then opens that one.
+ * @param {HTMLElement} root @returns {() => void} removes the listeners
+ */
+function foldOnClickOutside(ctx, root) {
+  let downOutside = false;
+  const outside = (/** @type {EventTarget | null} */ target) =>
+    target instanceof Element && target.isConnected && !root.contains(target) && !target.closest('#popover, .editor-suggest, dialog');
+  const onDown = (/** @type {PointerEvent} */ event) => {
+    // A press that closes an open menu only closes the menu.
+    const menuOpen = document.getElementById('popover')?.matches(':popover-open');
+    downOutside = event.button === 0 && !menuOpen && outside(event.target);
+  };
+  const onClick = (/** @type {MouseEvent} */ event) => {
+    const fold = downOutside && outside(event.target) && open?.root === root;
+    downOutside = false;
+    if (fold) closeNote(ctx, { restoreFocus: false });
+  };
+  document.addEventListener('pointerdown', onDown, true);
+  document.addEventListener('click', onClick, true);
+  return () => {
+    document.removeEventListener('pointerdown', onDown, true);
+    document.removeEventListener('click', onClick, true);
+  };
 }
 
 /** Fields are folded away by default (they take room); this browser remembers if they're shown. */
@@ -131,6 +162,7 @@ export function closeNote(ctx, { restoreFocus = true } = {}) {
   if (!open) return;
   const { noteId, mode } = open;
   open.api?.destroy(); // sends the last keystrokes
+  open.unlisten?.();
   open = null;
   if (mode === 'drawer' && dialog().open) dialog().close();
   const note = getNote(ctx.store.data, noteId);
@@ -221,6 +253,7 @@ export function refreshNote(ctx) {
     const was = open;
     open = null;
     was.api?.destroy();
+    was.unlisten?.();
     if (was.mode === 'drawer' && dialog().open) dialog().close();
     return;
   }

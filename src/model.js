@@ -36,8 +36,11 @@ export const PALETTE = ['#4073ff', '#299438', '#884dff', '#14aaf5', '#eb96eb', '
  *   (`shortcut` is an emoji or short text: shows a one-click toggle for this value on every task.)
  * @typedef {{ id: string, name: string, type: 'select' | 'date' | 'text', builtin?: boolean, multiple?: boolean, options: Option[] }} Field
  * @typedef {{ id: string, title: string, description: string, done: boolean }} Subtask
+ * @typedef {{ id: string, text: string, createdAt: string }} Comment
  * @typedef {{ id: string, title: string, description: string, done: boolean, completedAt: string | null,
- *   createdAt: string, order: number, values: Record<string, string | string[]>, subtasks: Subtask[] }} Task
+ *   createdAt: string, order: number, values: Record<string, string | string[]>, subtasks: Subtask[],
+ *   comments: Comment[] }} Task
+ *   (`comments` are dated updates, oldest first.)
  *   (A pick-list field with `multiple` stores an array of option ids; every other field stores a string.)
  * @typedef {{ layout: 'list' | 'board', groupBy: string, showCompleted: boolean,
  *   filters: Record<string, string[]>, exclude: string[], search: string }} ViewConfig
@@ -142,6 +145,11 @@ export function normalizeData(raw) {
             ? t.subtasks
                 .filter((s) => s && typeof s.id === 'string')
                 .map((s) => ({ id: s.id, title: str(s.title), description: str(s.description), done: Boolean(s.done) }))
+            : [],
+          comments: Array.isArray(t.comments)
+            ? t.comments
+                .filter((c) => c && typeof c.id === 'string')
+                .map((c) => ({ id: c.id, text: str(c.text), createdAt: str(c.createdAt, new Date(0).toISOString()) }))
             : [],
         }))
     : [];
@@ -313,6 +321,7 @@ export function addTask(data, { title, description = '', values = {} }) {
     order: minOrder - 1,
     values: {},
     subtasks: [],
+    comments: [],
   };
   for (const [fieldId, value] of Object.entries(values)) setValue(data, task, fieldId, value);
   data.tasks.push(task);
@@ -414,6 +423,20 @@ export function addSubtask(task, title) {
 /** @param {Task} task @param {string} subtaskId */
 export function removeSubtask(task, subtaskId) {
   task.subtasks = task.subtasks.filter((s) => s.id !== subtaskId);
+}
+
+// ---- Comments -----------------------------------------------------------
+
+/** Adds a dated update to the end of the task's comments. @param {Task} task @param {string} text */
+export function addComment(task, text) {
+  const comment = { id: uid(), text: text.trim(), createdAt: new Date().toISOString() };
+  task.comments.push(comment);
+  return comment;
+}
+
+/** @param {Task} task @param {string} commentId */
+export function removeComment(task, commentId) {
+  task.comments = task.comments.filter((c) => c.id !== commentId);
 }
 
 // ---- Saved views --------------------------------------------------------

@@ -1481,6 +1481,48 @@ dialog::backdrop {
   resize: none;
   font-size: 12px;
 }
+.panel-comments {
+  margin-top: 24px;
+}
+.panel-comments h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  margin-bottom: 6px;
+}
+.panel-comments h3 .count {
+  margin-left: 0;
+}
+.panel-comments ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.panel-comment {
+  padding: 6px 0 8px;
+  border-bottom: 1px solid var(--border);
+}
+.panel-comment-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.panel-comment-text {
+  margin: 2px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.panel-comments > textarea {
+  width: 100%;
+  margin-top: 8px;
+  resize: none;
+  border-style: dashed;
+}
+.panel-comment-hint {
+  margin: 4px 0 0;
+}
 .panel-foot {
   margin-top: 24px;
 }

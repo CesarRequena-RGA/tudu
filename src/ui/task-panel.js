@@ -1,6 +1,6 @@
 // The task detail drawer: title, description, fields and subtasks.
 
-import { addSubtask, ensureOption, getTask, removeSubtask, removeTask, setDone, setValue, toggleValue, valuesOf } from '../model.js';
+import { addComment, addSubtask, ensureOption, getTask, removeComment, removeSubtask, removeTask, setDone, setValue, toggleValue, valuesOf } from '../model.js';
 import { fill, h, icon } from './dom.js';
 
 const NEW_OPTION = '__new__';
@@ -105,6 +105,7 @@ function build(dialog, ctx) {
     ),
     h('section', { class: 'panel-fields', 'aria-label': 'Fields' }, store.data.fields.map((field) => fieldRow(field, task, edit, ctx))),
     subtaskSection(task, edit),
+    commentSection(task, edit),
     h('p', { class: 'muted small panel-foot' }, `Created ${new Date(task.createdAt).toLocaleDateString()}`),
   );
 }
@@ -301,6 +302,60 @@ function subtaskSection(task, edit) {
     h('label', { class: 'visually-hidden', for: 'new-subtask' }, 'Add subtask'),
     addInput,
   );
+}
+
+function commentSection(task, edit) {
+  const addInput = autoGrow(
+    h('textarea', {
+      id: 'new-comment',
+      rows: 1,
+      placeholder: '+ Add comment',
+      onkeydown: (e) => {
+        // Enter posts; Shift+Enter starts a new line.
+        if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+        e.preventDefault();
+        if (!e.target.value.trim()) return;
+        edit(() => addComment(task, e.target.value), true);
+        document.getElementById('new-comment')?.focus();
+      },
+    }),
+  );
+
+  return h(
+    'section',
+    { class: 'panel-comments', 'aria-label': 'Comments' },
+    h('h3', null, 'Comments', task.comments.length > 0 && h('span', { class: 'count' }, String(task.comments.length))),
+    task.comments.length > 0 &&
+      h(
+        'ul',
+        null,
+        task.comments.map((c) =>
+          h(
+            'li',
+            { class: 'panel-comment' },
+            h(
+              'div',
+              { class: 'panel-comment-meta' },
+              h('time', { class: 'muted small', datetime: c.createdAt }, formatCommentDate(c.createdAt)),
+              h('button', { type: 'button', class: 'icon-btn', 'aria-label': `Delete comment from ${formatCommentDate(c.createdAt)}`, onclick: () => edit(() => removeComment(task, c.id), true) }, icon('x', 14)),
+            ),
+            h('p', { class: 'panel-comment-text' }, c.text),
+          ),
+        ),
+      ),
+    h('label', { class: 'visually-hidden', for: 'new-comment' }, 'Add comment'),
+    addInput,
+    h('p', { class: 'muted small panel-comment-hint' }, 'Enter to post, Shift+Enter for a new line'),
+  );
+}
+
+/** "Dec 2, 14:05", with the year when it isn't this year. @param {string} iso */
+export function formatCommentDate(iso) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  const sameYear = date.getFullYear() === new Date().getFullYear();
+  const day = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(sameYear ? {} : { year: 'numeric' }) });
+  return `${day}, ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
 }
 
 /** Makes a textarea grow with its content. @param {HTMLElement} textarea */

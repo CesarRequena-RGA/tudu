@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  addField, addSubtask, addTask, createDefaultData, ensureOption, moveTask, normalizeData,
-  removeField, removeOption, removeSubtask, setDone, setValue,
+  addComment, addField, addSubtask, addTask, createDefaultData, ensureOption, moveTask, normalizeData,
+  removeComment, removeField, removeOption, removeSubtask, setDone, setValue,
 } from '../src/model.js';
 
 test('default data has the four built-in fields', () => {
@@ -73,6 +73,29 @@ test('subtasks can be added and removed', () => {
   assert.equal(sub.title, 'step');
   removeSubtask(task, sub.id);
   assert.equal(task.subtasks.length, 0);
+});
+
+test('comments can be added and removed, oldest first', () => {
+  const task = addTask(createDefaultData(), { title: 'x' });
+  assert.deepEqual(task.comments, []);
+  const first = addComment(task, ' kickoff moved to Friday ');
+  addComment(task, 'deck sent');
+  assert.equal(first.text, 'kickoff moved to Friday');
+  assert.ok(!Number.isNaN(Date.parse(first.createdAt)));
+  assert.deepEqual(task.comments.map((c) => c.text), ['kickoff moved to Friday', 'deck sent']);
+  removeComment(task, first.id);
+  assert.deepEqual(task.comments.map((c) => c.text), ['deck sent']);
+});
+
+test('normalizeData keeps valid comments and gives old tasks an empty list', () => {
+  const data = normalizeData({
+    tasks: [
+      { id: 't1', title: 'Old' },
+      { id: 't2', title: 'New', comments: [{ id: 'c1', text: 'hi', createdAt: '2026-12-01T10:00:00.000Z' }, { text: 'no id' }, null] },
+    ],
+  });
+  assert.deepEqual(data.tasks[0].comments, []);
+  assert.deepEqual(data.tasks[1].comments, [{ id: 'c1', text: 'hi', createdAt: '2026-12-01T10:00:00.000Z' }]);
 });
 
 test('normalizeData survives junk and restores built-in fields', () => {

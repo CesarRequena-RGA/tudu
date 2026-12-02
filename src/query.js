@@ -41,8 +41,8 @@ function matchesSearch(task, search, data) {
   const optionLabels = data.fields
     .filter((f) => f.type === 'select')
     .flatMap((f) => valuesOf(task, f.id).map((id) => f.options.find((o) => o.id === id)?.label ?? ''));
-  const item = /** @type {any} */ (task); // a task, or a note (body, no subtasks)
-  return [item.title, item.description ?? '', item.body ?? '', ...(item.subtasks ?? []).map((s) => s.title), ...textValues, ...optionLabels].some((text) =>
+  const item = /** @type {any} */ (task); // a task, or a note (body, no subtasks or comments)
+  return [item.title, item.description ?? '', item.body ?? '', ...(item.subtasks ?? []).map((s) => s.title), ...(item.comments ?? []).map((c) => c.text), ...textValues, ...optionLabels].some((text) =>
     text.toLowerCase().includes(q),
   );
 }

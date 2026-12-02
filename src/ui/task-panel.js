@@ -1,7 +1,8 @@
 // The task detail drawer: title, description, fields and subtasks.
 
 import { addComment, addSubtask, ensureOption, getTask, removeComment, removeSubtask, removeTask, setDone, setValue, toggleValue, valuesOf } from '../model.js';
-import { fill, h, icon } from './dom.js';
+import { findLinks, shortUrl } from '../links.js';
+import { fill, h, icon, linkText } from './dom.js';
 
 const NEW_OPTION = '__new__';
 /** True while the panel itself is saving, so it doesn't rebuild under the user's cursor. */
@@ -44,6 +45,9 @@ function build(dialog, ctx) {
       selfEdit = false;
     }
   };
+
+  // A text box can't hold links, so the addresses in the description are listed under it.
+  const descLinks = h('div', { class: 'panel-links' }, descriptionLinks(task.description));
 
   fill(dialog,
     h(
@@ -100,9 +104,13 @@ function build(dialog, ctx) {
         rows: 2,
         value: task.description,
         placeholder: 'Description',
-        oninput: (e) => edit(() => (task.description = e.target.value)),
+        oninput: (e) => {
+          edit(() => (task.description = e.target.value));
+          fill(descLinks, descriptionLinks(e.target.value));
+        },
       }),
     ),
+    descLinks,
     h('section', { class: 'panel-fields', 'aria-label': 'Fields' }, store.data.fields.map((field) => fieldRow(field, task, edit, ctx))),
     subtaskSection(task, edit),
     commentSection(task, edit),
@@ -339,7 +347,7 @@ function commentSection(task, edit) {
               h('time', { class: 'muted small', datetime: c.createdAt }, formatCommentDate(c.createdAt)),
               h('button', { type: 'button', class: 'icon-btn', 'aria-label': `Delete comment from ${formatCommentDate(c.createdAt)}`, onclick: () => edit(() => removeComment(task, c.id), true) }, icon('x', 14)),
             ),
-            h('p', { class: 'panel-comment-text' }, c.text),
+            h('p', { class: 'panel-comment-text' }, linkText(c.text)),
           ),
         ),
       ),
@@ -347,6 +355,20 @@ function commentSection(task, edit) {
     addInput,
     h('p', { class: 'muted small panel-comment-hint' }, 'Enter to post, Shift+Enter for a new line'),
   );
+}
+
+/** The web addresses in a description as compact links, or nothing. @param {string} text */
+function descriptionLinks(text) {
+  const links = findLinks(text);
+  return links.length
+    ? h(
+        'ul',
+        { 'aria-label': 'Links in the description' },
+        links.map((l) =>
+          h('li', null, h('a', { class: 'panel-link', href: l.href, target: '_blank', rel: 'noopener noreferrer', title: l.href }, icon('link', 14), h('span', null, shortUrl(l.href)))),
+        ),
+      )
+    : null;
 }
 
 /** "Dec 2, 14:05", with the year when it isn't this year. @param {string} iso */

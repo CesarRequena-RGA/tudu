@@ -1,4 +1,5 @@
 // Tiny DOM helpers so UI code stays declarative without a framework.
+import { splitLinks } from '../links.js';
 
 /**
  * Creates an element. Attributes starting with "on" become event listeners;
@@ -41,6 +42,18 @@ function append(el, children) {
     if (Array.isArray(child)) append(el, child);
     else el.append(child instanceof Node ? child : String(child));
   }
+}
+
+/**
+ * Text with its web addresses as links that open in a new tab. The click stays on the link, so a
+ * row or card that opens on click doesn't open too. @param {string} text
+ */
+export function linkText(text) {
+  return splitLinks(text).map((part) =>
+    'href' in part
+      ? h('a', { class: 'text-link', href: part.href, target: '_blank', rel: 'noopener noreferrer', onclick: (e) => e.stopPropagation() }, part.text)
+      : part.text,
+  );
 }
 
 const ICONS = {

@@ -4,10 +4,10 @@
 import { valuesOf } from '../model.js';
 import { addNote, defaultNoteTitle, excerpt, noteFields, removeNote, sortNotes } from '../notes.js';
 import { activeFilterCount, buildGroups, valueForGroup } from '../query.js';
-import { fill, h, icon } from './dom.js';
+import { fill, h, icon, linkText } from './dom.js';
 import { frozenOrder, inlineNote } from './note-panel.js';
 import { quickAddValues } from './quick-add.js';
-import { fieldTag } from './task-list.js';
+import { fieldTag, openUnlessSelecting } from './task-list.js';
 
 /** @param {HTMLElement} el */
 export function renderNotes(el, ctx) {
@@ -132,7 +132,7 @@ function renderNote(note, ctx, groupKey) {
         'div',
         { class: 'note-main' },
         h('button', { type: 'button', class: 'task-title note-title', onclick: () => ctx.openNote(note.id) }, title),
-        text && h('p', { class: 'note-excerpt' }, text),
+        text && h('p', { class: 'note-excerpt', onclick: () => openUnlessSelecting(() => ctx.openNote(note.id)) }, linkText(text)),
         h('div', { class: 'task-meta' }, tags, h('span', { class: 'meta-item note-edited' }, `Edited ${formatEdited(note.updated, today)}`)),
       ),
       h(

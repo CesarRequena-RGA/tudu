@@ -3,7 +3,7 @@
 import { bucketOf, formatDate } from '../dates.js';
 import { getField, isEmojiShortcut, removeTask, setDone, shortcutsOf, toggleValue, valuesOf } from '../model.js';
 import { activeFilterCount, buildGroups, valueForGroup } from '../query.js';
-import { fill, h, icon } from './dom.js';
+import { fill, h, icon, linkText } from './dom.js';
 import { createTask } from './quick-add.js';
 
 /** Groups the user collapsed, and tasks whose subtasks are hidden (kept for the session). */
@@ -154,7 +154,8 @@ function renderTask(task, ctx, groupKey) {
         'div',
         { class: 'task-main' },
         h('button', { type: 'button', class: 'task-title', onclick: () => ctx.openTask(task.id) }, task.title || 'Untitled'),
-        task.description && h('p', { class: 'task-desc' }, task.description.split('\n')[0]),
+        // The description opens the task too (the title button stays the keyboard way in).
+        task.description && h('p', { class: 'task-desc', onclick: () => openUnlessSelecting(() => ctx.openTask(task.id)) }, linkText(task.description.split('\n')[0])),
         renderMeta(task, ctx, today, subDone, groupKey),
       ),
       h(
@@ -181,6 +182,12 @@ function renderTask(task, ctx, groupKey) {
       ),
   );
   return li;
+}
+
+/** Runs open() for a click, but not when the click ended a text selection. @param {() => void} open */
+export function openUnlessSelecting(open) {
+  if (!window.getSelection()?.isCollapsed) return;
+  open();
 }
 
 function renderMeta(task, ctx, today, subDone, groupKey) {

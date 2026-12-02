@@ -1526,6 +1526,51 @@ dialog::backdrop {
 .panel-foot {
   margin-top: 24px;
 }
+.task-desc,
+.note-excerpt {
+  cursor: pointer;
+}
+.text-link {
+  color: var(--accent-ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+}
+.panel-links ul {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 0;
+  padding: 0;
+}
+.panel-links li {
+  min-width: 0;
+  max-width: 100%;
+}
+.panel-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--accent-ink);
+  font-size: 12px;
+  text-decoration: none;
+}
+.panel-link:hover {
+  text-decoration: underline;
+}
+.panel-link svg {
+  flex: none;
+}
+.panel-link span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 /* ---- Fields & tags: two-pane settings ---- */
 #fields-dialog {

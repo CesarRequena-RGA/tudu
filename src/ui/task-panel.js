@@ -85,7 +85,11 @@ function build(dialog, ctx) {
         value: task.title,
         placeholder: 'Task name',
         oninput: (e) => edit(() => (task.title = e.target.value)),
-        onkeydown: (e) => e.key === 'Enter' && e.preventDefault(),
+        onkeydown: (e) => {
+          if (e.key !== 'Enter' || e.isComposing) return;
+          e.preventDefault();
+          dialog.close();
+        },
       }),
     ),
     h('label', { class: 'visually-hidden', for: 'panel-desc' }, 'Description'),

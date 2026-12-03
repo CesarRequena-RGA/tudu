@@ -12,6 +12,7 @@ import { ensureOption, getField, toggleValue, valuesOf } from '../model.js';
 import { fieldTag } from './task-list.js';
 import { getNote, noteFields, removeNote, sortNotes } from '../notes.js';
 import { fill, h, icon } from './dom.js';
+import { closePopover, menuButtonAttrs, openPopover } from './popover.js';
 import { deleteNote, formatEdited } from './note-list.js';
 import { createTasks } from './quick-add.js';
 import { autoGrow, fieldRow } from './task-panel.js';
@@ -305,6 +306,7 @@ export function refreshNote(ctx) {
       icon('pin', 14),
       'Pin',
     ),
+    copyButton(ctx, noteId, mode),
     toggle,
     h(
       'button',
@@ -350,6 +352,70 @@ export function refreshNote(ctx) {
     `Edited ${formatEdited(note.updated, ctx.today())}`,
     note.draft ? ' · not saved until you write something' : note.file && store.notesInFolder ? ` · ${store.folderName}/notes/${note.file}` : store.notesInFolder ? '' : ' · saved in this browser',
   );
+}
+
+/**
+ * "Copy", with a choice: as it looks (formatted, for email, Docs or Slack) or as Markdown (for
+ * Obsidian, GitHub or another note). Copies the selected text, or the whole note when none is.
+ */
+function copyButton(ctx, noteId, mode) {
+  const key = `note-copy-${mode}`;
+  const button = h(
+    'button',
+    {
+      type: 'button',
+      class: 'icon-btn',
+      'aria-label': 'Copy',
+      title: 'Copy',
+      ...menuButtonAttrs(key),
+      // Keeps the editor's selection, so "Copy selection" copies what's selected.
+      onmousedown: (e) => e.preventDefault(),
+      onclick: () => {
+        const api = open?.api;
+        const part = api?.hasSelection() ? 'selection' : 'note';
+        const choice = (label, hint, format) =>
+          h(
+            'li',
+            null,
+            h(
+              'button',
+              { type: 'button', class: 'copy-choice', onclick: () => copyNote(ctx, noteId, format, part, button) },
+              h('span', null, label),
+              h('span', { class: 'muted small' }, hint),
+            ),
+          );
+        openPopover(button, key, [
+          h('p', { class: 'popover-title' }, part === 'selection' ? 'Copy selection' : 'Copy note'),
+          h(
+            'ul',
+            { class: 'menu' },
+            api ? choice('Formatted', 'As you see it: for email, Docs, Slack', 'rich') : null,
+            choice('Markdown', 'Plain text with # and **: for Obsidian, GitHub', 'markdown'),
+          ),
+        ], 'right');
+      },
+    },
+    icon('copy'),
+  );
+  return button;
+}
+
+/** @param {'rich' | 'markdown'} format @param {'selection' | 'note'} part @param {HTMLElement} button */
+async function copyNote(ctx, noteId, format, part, button) {
+  closePopover();
+  button.focus();
+  const api = open?.noteId === noteId ? open.api : null;
+  try {
+    if (api) await api.copy(format);
+    else {
+      // The plain-Markdown fallback (the editor didn't load): the saved note.
+      const note = getNote(ctx.store.data, noteId);
+      await navigator.clipboard.writeText([note?.title ? `# ${note.title}` : '', note?.body ?? ''].filter(Boolean).join('\n\n'));
+    }
+    ctx.toast(`Copied ${part === 'selection' ? 'selection' : 'note'}${format === 'markdown' ? ' as Markdown' : ''}`);
+  } catch {
+    ctx.toast('Couldn’t copy: the browser blocked the clipboard');
+  }
 }
 
 /** Puts the toolbar and editor (or the plain-text fallback) into the body section. */

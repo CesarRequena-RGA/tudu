@@ -86,6 +86,7 @@ const ICONS = {
   shortcut: 'M13 2L4 14h7l-1 8 9-12h-7zM18 3v4M16 5h4',
   tag: 'M3 12V4h8l10 10-8 8zM7.5 7.5h.01',
   pin: 'M9 3h6l-1 7 4 4H6l4-4zM12 14v7',
+  copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
   image: 'M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15 9h.01',
   link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
   bullet: 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01',

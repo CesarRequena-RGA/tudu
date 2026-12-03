@@ -604,6 +604,32 @@ export function createNoteEditor(options) {
     },
     /** The body as Markdown (without the title line). */
     getMarkdown: () => current().body,
+    /** True when text is selected: Copy copies the selection, otherwise the whole note. */
+    hasSelection: () => !editor.state.selection.empty,
+    /**
+     * Copies the selection (or the whole note, title included) to the clipboard:
+     * 'rich' as it looks (HTML, plus plain text), 'markdown' as the Markdown the note is saved as.
+     * @param {'rich' | 'markdown'} format
+     */
+    async copy(format) {
+      const { state, view } = editor;
+      const slice = state.selection.empty ? state.doc.slice(0, state.doc.content.size) : state.selection.content();
+      if (format === 'markdown') {
+        // The title line is saved apart from the body; copied, it becomes a heading.
+        const content = slice.content.toJSON().map((node) => (node.type === 'noteTitle' ? { ...node, type: 'heading', attrs: { level: 1 } } : node));
+        const markdown = /** @type {any} */ (editor).markdown.serialize({ type: 'doc', content }).trim();
+        return navigator.clipboard.writeText(markdown);
+      }
+      const { dom, text } = view.serializeForClipboard(slice);
+      const html = dom.innerHTML;
+      if (typeof ClipboardItem === 'undefined') return navigator.clipboard.writeText(text);
+      return navigator.clipboard.write([
+        new ClipboardItem({
+          'text/html': new Blob([html], { type: 'text/html' }),
+          'text/plain': new Blob([text], { type: 'text/plain' }),
+        }),
+      ]);
+    },
     destroy() {
       api.flush();
       editor.destroy();

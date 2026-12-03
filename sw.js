@@ -1,8 +1,9 @@
 // Offline support: serve the app from cache when there's no network.
-// Network first, so a new deploy is picked up on the next load when online.
+// Network first, so a new deploy is picked up on the next load when online. Requests ask the server
+// whether each file changed (no-cache), so a deploy never mixes new files with stale ones.
 // Your tasks and notes are never cached here; they live in your folder / browser storage.
 
-const CACHE = 'simple-todo-v26';
+const CACHE = 'simple-todo-v27';
 const SHELL = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/apple-touch-icon.png', 'icons/icon-512.png',
   'src/app.js', 'src/autocomplete.js', 'src/dates.js', 'src/emoji-data.js', 'src/emoji-search.js', 'src/frontmatter.js', 'src/links.js', 'src/model.js', 'src/notes.js', 'src/paste.js', 'src/query.js', 'src/quickadd.js', 'src/storage.js', 'src/store.js',
@@ -26,7 +27,7 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return;
   event.respondWith(
-    fetch(request)
+    fetch(request, { cache: 'no-cache' })
       .then((response) => {
         if (response.ok) {
           const copy = response.clone();

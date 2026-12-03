@@ -371,7 +371,8 @@ function copyButton(ctx, noteId, mode) {
       // Keeps the editor's selection, so "Copy selection" copies what's selected.
       onmousedown: (e) => e.preventDefault(),
       onclick: () => {
-        const api = open?.api;
+        // An editor from before Copy existed (a stale cached file) offers Markdown of the saved note.
+        const api = typeof open?.api?.copy === 'function' ? open.api : null;
         const part = api?.hasSelection() ? 'selection' : 'note';
         const choice = (label, hint, format) =>
           h(
@@ -404,8 +405,9 @@ function copyButton(ctx, noteId, mode) {
 async function copyNote(ctx, noteId, format, part, button) {
   closePopover();
   button.focus();
-  const api = open?.noteId === noteId ? open.api : null;
+  const api = open?.noteId === noteId && typeof open.api?.copy === 'function' ? open.api : null;
   try {
+    open?.api?.flush(); // the fallback copies the saved note: save the last keystrokes first
     if (api) await api.copy(format);
     else {
       // The plain-Markdown fallback (the editor didn't load): the saved note.

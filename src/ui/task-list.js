@@ -138,7 +138,8 @@ function renderTask(task, ctx, groupKey) {
     },
     h(
       'div',
-      { class: 'task-row' },
+      // A click anywhere on the row opens the task (the title button stays the keyboard way in).
+      { class: 'task-row', onclick: (event) => openFromRow(event, () => ctx.openTask(task.id)) },
       h(
         'button',
         {
@@ -154,8 +155,7 @@ function renderTask(task, ctx, groupKey) {
         'div',
         { class: 'task-main' },
         h('button', { type: 'button', class: 'task-title', onclick: () => ctx.openTask(task.id) }, task.title || 'Untitled'),
-        // The description opens the task too (the title button stays the keyboard way in).
-        task.description && h('p', { class: 'task-desc', onclick: () => openUnlessSelecting(() => ctx.openTask(task.id)) }, linkText(task.description.split('\n')[0])),
+        task.description && h('p', { class: 'task-desc' }, linkText(task.description.split('\n')[0])),
         renderMeta(task, ctx, today, subDone, groupKey),
       ),
       h(
@@ -174,7 +174,7 @@ function renderTask(task, ctx, groupKey) {
         visibleSubs.map((sub) =>
           h(
             'li',
-            { class: `subtask${sub.done ? ' done' : ''}` },
+            { class: `subtask${sub.done ? ' done' : ''}`, onclick: (event) => openFromRow(event, () => ctx.openTask(task.id)) },
             checkbox(sub.done, sub.title, null, () => store.update(() => (sub.done = !sub.done)), true),
             h('button', { type: 'button', class: 'task-title', onclick: () => ctx.openTask(task.id) }, sub.title || 'Untitled'),
           ),
@@ -188,6 +188,16 @@ function renderTask(task, ctx, groupKey) {
 export function openUnlessSelecting(open) {
   if (!window.getSelection()?.isCollapsed) return;
   open();
+}
+
+/**
+ * A click on a task or note row opens it, unless it landed on one of the row's own controls
+ * (checkbox, delete, pin, shortcuts, links…) or ended a text selection. The title button opens it
+ * by itself, so it's skipped here too. @param {MouseEvent} event @param {() => void} open
+ */
+export function openFromRow(event, open) {
+  if (/** @type {HTMLElement} */ (event.target).closest('button, a, input, textarea, select, label')) return;
+  openUnlessSelecting(open);
 }
 
 function renderMeta(task, ctx, today, subDone, groupKey) {

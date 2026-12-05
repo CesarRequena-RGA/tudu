@@ -2058,8 +2058,10 @@ dialog::backdrop {
   display: flex;
   gap: 6px;
 }
-.task-desc,
-.note-excerpt {
+/* The whole row opens the task or note. */
+.task-row,
+.subtask,
+.note-row {
   cursor: pointer;
 }
 .text-link {

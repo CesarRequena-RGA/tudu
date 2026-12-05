@@ -8,7 +8,7 @@ Less chrome around the tasks, with **no feature lost**. Chosen from the design e
 (proposals C and D, with A's one-line rows):
 
 - **No sidebar, no menu.** A slim top bar holds the logo (opens About), the Tasks | Notes switch,
-  search, a sun/moon theme switch and Settings. Views are picked from the
+  search and Settings. Views are picked from the
   title ("All tasks ▾"). Everything occasional lives in **Settings**, in tabs: Fields & tags (where it
   opens), Storage & backup, AI assistant, About. When the data isn't safe in a folder (only in this
   browser, the folder needs a click, or saving failed), a dot on Settings (amber, or red for an
@@ -17,8 +17,8 @@ Less chrome around the tasks, with **no feature lost**. Chosen from the design e
   fields on the right. They wrap under the title only when the window is narrow.
 - **Task panel as a card:** the round checkbox completes, fields are chips under the title, "+"
   adds a field the task doesn't have yet.
-- **New: theme switch** (sun/moon button). It follows the system until clicked; switching back to
-  the system's own theme follows the system again. Remembered in this browser.
+- **New: theme** System / Light / Dark, in Settings' header (next to the title, on every tab).
+  System by default until changed. Remembered in this browser.
 - **New: Settings › AI assistant (MCP)**: builds the setup for the local MCP server
   (see `docs/specs/mcp.md`) from two paths typed once, ready to copy: a JSON `mcpServers` entry
   (most MCP apps) or the `claude mcp add` command (Claude Code).

@@ -6,6 +6,7 @@ import { exportFile, folderSupported, importFile } from '../storage.js';
 import { fill, h, icon } from './dom.js';
 import { renderFieldsPane } from './settings-fields.js';
 import { renderMcpPane } from './settings-mcp.js';
+import { getTheme, setTheme } from './theme.js';
 
 /** @typedef {'fields' | 'storage' | 'ai' | 'about'} Section */
 const SECTIONS = /** @type {const} */ ([
@@ -106,6 +107,7 @@ function build(dialog, ctx) {
         'div',
         { class: 'settings-title-row' },
         h('h2', { id: 'settings-dialog-title' }, 'Settings'),
+        themeSwitch(),
         h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Close', onclick: () => dialog.close() }, icon('x')),
       ),
       tabs,
@@ -114,6 +116,37 @@ function build(dialog, ctx) {
     panel,
   );
   renderPanel(panel, ctx);
+}
+
+/** System / Light / Dark, in the header so it's one click from any tab. */
+function themeSwitch() {
+  const current = getTheme();
+  const options = /** @type {const} */ ([
+    ['system', 'monitor', 'System'],
+    ['light', 'sun', 'Light'],
+    ['dark', 'moon', 'Dark'],
+  ]);
+  return h(
+    'div',
+    { class: 'seg theme-switch', role: 'group', 'aria-label': 'Appearance' },
+    options.map(([value, iconName, label]) =>
+      h(
+        'button',
+        {
+          type: 'button',
+          class: 'seg-btn',
+          'aria-pressed': String(current === value),
+          'aria-label': `${label} theme`,
+          'data-tip': label,
+          onclick: (event) => {
+            setTheme(value);
+            event.currentTarget.parentElement.querySelectorAll('.seg-btn').forEach((b) => b.setAttribute('aria-pressed', String(b === event.currentTarget)));
+          },
+        },
+        icon(iconName, 16),
+      ),
+    ),
+  );
 }
 
 /** @param {HTMLElement} panel */

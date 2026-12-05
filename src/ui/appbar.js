@@ -1,5 +1,5 @@
-// The top bar and the view title: Tasks | Notes switch, the views menu ("All tasks ▾"), the
-// light/dark switch, Settings (with a dot when the data needs a folder), and the folder banner.
+// The top bar and the view title: Tasks | Notes switch, the views menu ("All tasks ▾"), Settings
+// (with a dot when the data needs a folder), and the folder banner.
 
 import { removeView } from '../model.js';
 import { countTasks, viewsOf } from '../query.js';
@@ -7,7 +7,6 @@ import { folderSupported } from '../storage.js';
 import { fill, h, icon } from './dom.js';
 import { storageLabel, storageNeedsAttention, storageTone } from './settings-dialog.js';
 import { closePopover, menuButtonAttrs, openPopover } from './popover.js';
-import { effectiveTheme, onThemeChange, toggleTheme } from './theme.js';
 
 /** Tasks | Notes: each side keeps its own view, filters and layout. @param {HTMLElement} el */
 export function renderSideSwitch(el, ctx) {
@@ -108,19 +107,18 @@ function openViews(anchor, ctx) {
   /** @type {HTMLElement | null} */ (document.querySelector('#popover .nav-link[aria-current="page"]'))?.focus();
 }
 
-// ---- Top bar actions: theme, Settings ---------------------------------------------------
+// ---- Top bar actions: Settings ----------------------------------------------------------
 
 /**
- * The light/dark switch and Settings. When the data isn't safe in a folder (only in this browser,
- * the folder needs a click, or saving failed) a dot on Settings asks for attention, and Settings
- * opens on Storage & backup. Built once, then updated in place so focus stays put while saving.
+ * Settings. When the data isn't safe in a folder (only in this browser, the folder needs a click,
+ * or saving failed) a dot on it asks for attention, and Settings opens on Storage & backup.
+ * Built once, then updated in place so focus stays put while saving.
  * @param {HTMLElement} el
  */
 export function renderAppbarActions(el, ctx) {
   const { store } = ctx;
   if (!el.firstChild) {
     fill(el,
-      h('button', { type: 'button', class: 'icon-btn appbar-btn theme-btn', onclick: () => toggleTheme() }),
       h(
         'button',
         { type: 'button', class: 'icon-btn appbar-btn settings-btn', onclick: () => ctx.openSettings(storageNeedsAttention(store) ? 'storage' : 'fields') },
@@ -128,8 +126,6 @@ export function renderAppbarActions(el, ctx) {
         h('span', { class: 'attention-dot', 'aria-hidden': 'true' }),
       ),
     );
-    // Follow the system's light/dark changes while no theme is forced.
-    onThemeChange(() => updateThemeButton(el));
   }
   const settings = /** @type {HTMLElement} */ (el.querySelector('.settings-btn'));
   const attention = storageNeedsAttention(store);
@@ -137,18 +133,6 @@ export function renderAppbarActions(el, ctx) {
   settings.setAttribute('aria-label', label);
   settings.setAttribute('data-tip', label);
   /** @type {HTMLElement} */ (settings.querySelector('.attention-dot')).className = `attention-dot${attention ? ` status-${storageTone(store)}` : ''}`;
-  updateThemeButton(el);
-}
-
-/** Moon in light mode (switch to dark), sun in dark mode. */
-function updateThemeButton(el) {
-  const button = /** @type {HTMLElement | null} */ (el.querySelector('.theme-btn'));
-  if (!button) return;
-  const dark = effectiveTheme() === 'dark';
-  const label = dark ? 'Switch to light mode' : 'Switch to dark mode';
-  button.setAttribute('aria-label', label);
-  button.setAttribute('data-tip', label);
-  fill(button, icon(dark ? 'sun' : 'moon', 19));
 }
 
 // ---- Banner -----------------------------------------------------------------

@@ -12,7 +12,7 @@ A simple, friendly to-do app that runs in your browser and saves your tasks and 
 - **All tasks** plus your own saved views, picked from the title (“All tasks ▾”). When you change filters, grouping or layout, “Unsaved changes” appears next to the title with Save / Reset
 - Completed tasks disappear (with Undo). Turn on **Show completed tasks** in the Filters menu to see them
 - **Notes** next to tasks (Tasks | Notes switch in the top bar), with the same fields and tags, formatting, pasted screenshots, and checklist items you can turn into tasks. Each note is a Markdown file other apps can open ([details](#notes))
-- Light and dark mode (follows the system; the sun/moon button switches), keyboard shortcuts, works offline, installable as an app
+- Light and dark mode (follows the system; change it in Settings), keyboard shortcuts, works offline, installable as an app
 
 ## Using it
 

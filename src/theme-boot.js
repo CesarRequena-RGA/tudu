@@ -1,4 +1,4 @@
-// Applies the theme chosen with the sun/moon button (Light or Dark; nothing means "follow the system")
+// Applies the theme chosen in Settings (Light or Dark; nothing means "follow the system")
 // before the page paints, so it never flashes the other theme. A classic script loaded in <head>;
 // src/ui/theme.js changes it later. A per-browser preference, like the view state.
 (() => {

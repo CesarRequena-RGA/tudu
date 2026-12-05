@@ -60,9 +60,9 @@ Switch to **Notes** in the top bar. Each side keeps its own views, filters and l
 - **Make task** turns the checklist items in the selection (or the line the cursor is on) into tasks, with the note's project and other values.
 - Notes are listed pinned first, then most recently edited. They have exactly the same fields as tasks, Deadline included.
 
-## Using TuDú from Claude (MCP server)
+## Using TuDú from an AI assistant (MCP server)
 
-`mcp/server.js` is a local [MCP](https://modelcontextprotocol.io) server: Claude Code (or another MCP client) can read and change your tasks, notes and fields, working directly on the files in your folder. Nothing leaves your Mac except what you ask Claude about, which goes to Claude like anything else you share in a chat.
+`mcp/server.js` is a local [MCP](https://modelcontextprotocol.io) server: any AI app that supports MCP (Claude Code, Claude Desktop, Cursor, VS Code…) can read and change your tasks, notes and fields, working directly on the files in your folder. Nothing leaves your Mac except what you ask the assistant about, which goes to its AI model like anything else you share in a chat. The examples below use Claude Code.
 
 **Set up** (Node.js 20+, no `npm install` needed), with the folder you chose in TuDú:
 
@@ -70,7 +70,13 @@ Switch to **Notes** in the top bar. Each side keeps its own views, filters and l
 claude mcp add tudu -s user -e TUDU_DIR="$HOME/Documents/Todos" -- node "$PWD/mcp/server.js"
 ```
 
-Run it from this repository's folder (`$PWD`), or write the full path to `mcp/server.js`. Then ask Claude things like "what's overdue?", "find my notes about the ClientX budget", "add a task to call Ana on Friday #ClientX", or use the prompts `/mcp__tudu__suggest_tags` (fill in missing projects or owners) and `/mcp__tudu__capture` (turn an email or meeting from another connector into tasks or a note).
+Run it from this repository's folder (`$PWD`), or write the full path to `mcp/server.js`. Other MCP apps (Claude Desktop, Cursor, VS Code…) take the same server as a JSON entry in their MCP settings, with full paths:
+
+```json
+{ "mcpServers": { "tudu": { "command": "node", "args": ["/Users/you/tudu/mcp/server.js"], "env": { "TUDU_DIR": "/Users/you/Documents/Todos" } } } }
+```
+
+In TuDú, **☰ → Connect an AI assistant (MCP)** builds either one with your paths, ready to copy. Then ask Claude things like "what's overdue?", "find my notes about the ClientX budget", "add a task to call Ana on Friday #ClientX", or use the prompts `/mcp__tudu__suggest_tags` (fill in missing projects or owners) and `/mcp__tudu__capture` (turn an email or meeting from another connector into tasks or a note).
 
 | Tools | What they do |
 |---|---|

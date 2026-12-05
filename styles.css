@@ -3014,3 +3014,10 @@ dialog::backdrop {
 body[data-side='notes'] #quick-add-submit {
   display: none;
 }
+.mcp-format {
+  margin-bottom: 10px;
+}
+.mcp-note {
+  margin: -4px 0 8px;
+  color: var(--date-tomorrow);
+}

@@ -15,8 +15,9 @@ Less chrome around the tasks, with **no feature lost**. Chosen from the design e
   adds a field the task doesn't have yet.
 - **New: theme switch** (sun/moon button). It follows the system until clicked; switching back to
   the system's own theme follows the system again. Remembered in this browser.
-- **New: Connect Claude (MCP)** in the ☰ menu: builds the `claude mcp add` command for the local
-  MCP server (see `docs/specs/mcp.md`) from two paths typed once, ready to copy.
+- **New: Connect an AI assistant (MCP)** in the ☰ menu: builds the setup for the local MCP server
+  (see `docs/specs/mcp.md`) from two paths typed once, ready to copy: a JSON `mcpServers` entry
+  (most MCP apps) or the `claude mcp add` command (Claude Code).
 - **New: signature** at the foot of the ☰ menu (open source, local, author with link).
 
 ## Where everything goes

@@ -1,6 +1,6 @@
 // The top bar and the view title: Tasks | Notes switch, the views menu ("All tasks ▾"), Fields &
 // tags, the light/dark switch, the ☰ menu (Show completed, where data is saved, backup, connecting
-// Claude) and the folder banner.
+// an AI assistant) and the folder banner.
 
 import { removeView } from '../model.js';
 import { countTasks, viewsOf } from '../query.js';
@@ -205,7 +205,7 @@ function updateThemeButton(el) {
   fill(button, icon(dark ? 'sun' : 'moon', 19));
 }
 
-/** The ☰ menu: Show completed, where data is saved, backup, and connecting Claude (MCP). */
+/** The ☰ menu: Show completed, where data is saved, backup, and connecting an AI assistant (MCP). */
 function openAppMenu(anchor, ctx) {
   const { store } = ctx;
   const item = (iconName, label, onClick) =>
@@ -239,7 +239,7 @@ function openAppMenu(anchor, ctx) {
           h('button', { type: 'button', class: 'menu-chip', onclick: close(() => importPicker(ctx).click()) }, icon('upload', 16), 'Import…'),
         ),
         h('div', { class: 'menu-sep', role: 'separator' }),
-        h('ul', { class: 'menu', role: 'menu', 'aria-label': 'Connections' }, item('sparkle', 'Connect Claude (MCP)…', close(() => ctx.openMcp()))),
+        h('ul', { class: 'menu', role: 'menu', 'aria-label': 'Connections' }, item('sparkle', 'Connect an AI assistant (MCP)…', close(() => ctx.openMcp()))),
         signature(),
       ),
     ],

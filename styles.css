@@ -1634,10 +1634,33 @@ body.is-dragging .task-row .task-shortcut:not(.on) {
 /* One line per task in the list: title, the description's first line (muted, cut to fit),
    then the fields on the right. A long title wraps rather than being cut; on a phone the
    description and fields go under the title as before. */
-.list .task-main {
+/* Everything on the line is centered on it: checkbox, title, fields, delete and shortcuts. */
+.list .task-row,
+.list .note-row {
+  align-items: center;
+}
+.list .task-row > .check {
+  margin-top: 0;
+}
+/* The drag handle hangs in the left gutter, centered on the row's line. */
+.list .drag-handle {
+  top: 11px;
+}
+.list .task-main,
+.list .note-main {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 12px;
+}
+/* Notes too: title, the text's first line (cut to fit), then fields and "Edited" on the right. */
+.list .note-title {
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 6em;
+}
+.list .note-excerpt {
+  flex: 1 1 0;
+  min-width: 0;
 }
 .list .task-title {
   flex: 0 1 auto;
@@ -1654,8 +1677,17 @@ body.is-dragging .task-row .task-shortcut:not(.on) {
   margin: 0 0 0 auto;
 }
 @media (max-width: 640px) {
-  .list .task-main {
+  .list .task-main,
+  .list .note-main {
     display: block;
+  }
+  /* Rows take a few lines here: checkbox and buttons stay at the top, by the title. */
+  .list .task-row,
+  .list .note-row {
+    align-items: flex-start;
+  }
+  .list .task-row > .check {
+    margin-top: 1px;
   }
   .list .task-meta {
     justify-content: flex-start;

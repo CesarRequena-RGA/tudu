@@ -284,7 +284,7 @@ textarea:focus {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 16px;
-  padding: 8px clamp(16px, 3vw, 24px);
+  padding: 6px clamp(16px, 3vw, 24px);
   border-bottom: 1px solid var(--border);
   background: var(--bg);
 }
@@ -296,7 +296,7 @@ textarea:focus {
   font-size: 15px;
 }
 .brand img {
-  border-radius: 7px;
+  border-radius: 10px;
 }
 .appbar-end {
   display: flex;

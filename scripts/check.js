@@ -1,7 +1,7 @@
 // Syntax-checks every JS file and verifies the service worker caches every app file
 // (including the prebuilt note editor, vendor/editor.js).
 import { execFileSync } from 'node:child_process';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
@@ -19,6 +19,18 @@ if (!appFiles.includes('vendor/editor.js')) {
 const missing = appFiles.filter((f) => !sw.includes(`'${f}'`));
 if (missing.length) {
   console.error(`sw.js SHELL is missing: ${missing.join(', ')}`);
+  process.exit(1);
+}
+
+// Every file the service worker caches must exist and be published by the deploy workflow:
+// one that 404s on the site makes the worker's install fail, so offline updates stop.
+const shell = [...(sw.match(/const SHELL = \[([\s\S]*?)\];/)?.[1] ?? '').matchAll(/'([^']+)'/g)].map((m) => m[1]).filter((f) => f !== './');
+const copyLine = readFileSync(join(root, '.github/workflows/deploy.yml'), 'utf8').match(/cp -r ([^\n]+) _site\//)?.[1].split(/\s+/) ?? [];
+const absent = shell.filter((f) => !existsSync(join(root, f)));
+const unpublished = shell.filter((f) => !copyLine.includes(f.split('/')[0]));
+if (absent.length || unpublished.length) {
+  if (absent.length) console.error(`sw.js SHELL lists files that don't exist: ${absent.join(', ')}`);
+  if (unpublished.length) console.error(`sw.js SHELL lists files the deploy workflow doesn't publish (add them to "Collect site files"): ${unpublished.join(', ')}`);
   process.exit(1);
 }
 console.log(`Checked ${jsFiles.length + 1} files.`);

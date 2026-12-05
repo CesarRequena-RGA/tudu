@@ -14,6 +14,30 @@ export const CELEBRATIONS = /** @type {const} */ ({
   run: { weight: 1, dog: true, duration: 2400 }, // runs across the bottom of the screen
 });
 
+/**
+ * The barks, one picked at random each time. The recordings differ in loudness: each volume makes
+ * them sound about as loud as each other.
+ */
+export const BARKS = /** @type {const} */ ([
+  { src: 'sounds/bark-1.m4a', volume: 0.4 },
+  { src: 'sounds/bark-2.m4a', volume: 0.9 },
+  { src: 'sounds/bark-3.m4a', volume: 0.48 },
+  { src: 'sounds/bark-4.m4a', volume: 0.42 },
+  { src: 'sounds/bark-5.m4a', volume: 0.35 },
+]);
+
+/**
+ * Index of the bark to play: any of them, never the same one twice in a row.
+ * @param {{ last?: number, count?: number, random?: () => number }} options
+ */
+export function pickBark({ last = -1, count = BARKS.length, random = Math.random } = {}) {
+  if (count <= 1) return 0;
+  if (last < 0 || last >= count) return Math.min(count - 1, Math.floor(random() * count));
+  // One of the others, evenly: pick among count - 1 and skip over the last one.
+  const i = Math.min(count - 2, Math.floor(random() * (count - 1)));
+  return i >= last ? i + 1 : i;
+}
+
 /** @typedef {keyof typeof CELEBRATIONS} Celebration */
 
 /**

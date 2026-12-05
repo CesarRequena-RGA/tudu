@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CELEBRATIONS, pickCelebration } from '../src/celebrate.js';
+import { BARKS, CELEBRATIONS, pickBark, pickCelebration } from '../src/celebrate.js';
+import { existsSync } from 'node:fs';
 
 /** Random numbers spread evenly over [0, 1), so every outcome shows up in proportion. */
 const sweep = (n) => Array.from({ length: n }, (_, i) => (i + 0.5) / n);
@@ -40,4 +41,31 @@ test('the edges of the random range still pick a celebration', () => {
 
 test('while the dog is out, the next task gets bones instead of a second dog', () => {
   for (const r of sweep(20)) assert.equal(pickCelebration({ dogOnScreen: true, last: 'bones', random: () => r }), 'bones');
+});
+
+test('barks: never the same one twice in a row, and every one comes up', () => {
+  for (let last = 0; last < BARKS.length; last++) {
+    const seen = new Set(sweep(100).map((r) => pickBark({ last, random: () => r })));
+    assert.ok(!seen.has(last));
+    assert.equal(seen.size, BARKS.length - 1);
+  }
+  const first = new Set(sweep(100).map((r) => pickBark({ random: () => r })));
+  assert.equal(first.size, BARKS.length);
+});
+
+test('barks: the edges of the random range stay in bounds', () => {
+  for (const last of [-1, 0, BARKS.length - 1]) {
+    for (const r of [0, 0.999999]) {
+      const i = pickBark({ last, random: () => r });
+      assert.ok(i >= 0 && i < BARKS.length && i !== last);
+    }
+  }
+  assert.equal(pickBark({ count: 1, last: 0 }), 0);
+});
+
+test('barks: every file exists, at a volume the browser accepts', () => {
+  for (const { src, volume } of BARKS) {
+    assert.ok(existsSync(new URL(`../${src}`, import.meta.url)), src);
+    assert.ok(volume > 0 && volume <= 1, src);
+  }
 });

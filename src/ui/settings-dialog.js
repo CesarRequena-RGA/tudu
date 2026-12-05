@@ -186,7 +186,7 @@ function renderCelebrationsPane(panel) {
       { class: 'settings-section', 'aria-labelledby': 'celebrations-title' },
       h('h3', { id: 'celebrations-title' }, 'When you complete a task'),
       toggle('animation', 'Animation', 'The dog wags its tail, tilts its head, jumps or runs across the window, or bones fly out of the checkbox. A different one each time.'),
-      toggle('sound', 'Sound', 'A short bark.'),
+      toggle('sound', 'Sound', 'A short bark, a different one each time.'),
       h(
         'div',
         { class: 'settings-actions' },

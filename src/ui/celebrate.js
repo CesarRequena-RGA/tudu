@@ -1,10 +1,10 @@
 // Celebrations when a task is completed: the dog from the logo peeks up, jumps, tilts its head or
 // runs across the screen, or bones burst out of the checkbox. Which one is picked in ../celebrate.js.
-// A short bark (sounds/bark.m4a) plays with it. Purely decorative: hidden from screen readers and
-// never takes clicks. The animation and the sound are both on by default, and each is turned off
-// on its own in Settings › Celebrations (remembered in this browser).
+// A short bark plays with it, a different one of sounds/bark-*.m4a each time. Purely decorative:
+// hidden from screen readers and never takes clicks. The animation and the sound are both on by
+// default, and each is turned off on its own in Settings › Celebrations (remembered in this browser).
 
-import { CELEBRATIONS, pickCelebration } from '../celebrate.js';
+import { BARKS, CELEBRATIONS, pickBark, pickCelebration } from '../celebrate.js';
 
 /** @typedef {'animation' | 'sound'} CelebrationPart */
 const KEYS = { animation: 'simple-todo:celebrations', sound: 'simple-todo:celebration-sound' };
@@ -30,7 +30,7 @@ export function setCelebration(part, on) {
   } catch {
     sessionOff[part] = !on;
   }
-  if (!on && part === 'sound') barkAudio?.pause();
+  if (!on && part === 'sound') playing?.pause();
 }
 
 /** @type {import('../celebrate.js').Celebration | null} */
@@ -54,19 +54,26 @@ export function celebrate(origin) {
   else showDog(kind);
 }
 
+/** One audio element per bark, made the first time it plays. @type {HTMLAudioElement[]} */
+const barkAudio = [];
+let lastBark = -1;
 /** @type {HTMLAudioElement | null} */
-let barkAudio = null;
+let playing = null;
 
-/** The recording peaks near full scale, so it plays at 40%. Starts over if a bark is still playing. */
+/** A bark other than the last one. One still playing stops, so two never overlap. */
 function bark() {
   try {
-    if (!barkAudio) {
-      barkAudio = new Audio('sounds/bark.m4a');
-      barkAudio.volume = 0.4;
+    const i = pickBark({ last: lastBark });
+    lastBark = i;
+    if (!barkAudio[i]) {
+      barkAudio[i] = new Audio(BARKS[i].src);
+      barkAudio[i].volume = BARKS[i].volume;
     }
-    barkAudio.currentTime = 0;
+    playing?.pause();
+    playing = barkAudio[i];
+    playing.currentTime = 0;
     // Refused (e.g. the browser blocks sound): the animation still plays.
-    barkAudio.play().catch(() => {});
+    playing.play().catch(() => {});
   } catch {
     // No audio support: the animation still plays.
   }

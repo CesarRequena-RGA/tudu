@@ -20,7 +20,8 @@ feel varied, never get in the way, and be easy to turn off.
   | Jump | The dog comes up at the bottom, crouches, jumps with its legs tucked and lands | 2 |
   | Run | The dog runs across the bottom of the window | 1 |
 
-- Every celebration also plays a short bark (`sounds/bark.m4a`, at 40% volume).
+- Every celebration also plays a short bark, picked at random from `sounds/bark-1…5.m4a` and never
+  the same one twice in a row. Each has its own volume so they sound about equally loud.
 - The same celebration never plays twice in a row. No other rules: it's random.
 - One dog at a time: a task completed while the dog is still out gets bones instead.
 - Un-completing a task, subtasks, and changes made outside the app (the MCP server, another
@@ -40,7 +41,8 @@ feel varied, never get in the way, and be easy to turn off.
 
 ## Code
 
-- `src/celebrate.js`: which celebration plays (pure, tested in `tests/celebrate.test.js`).
+- `src/celebrate.js`: which celebration and which bark play, and each bark's volume (pure, tested
+  in `tests/celebrate.test.js`).
 - `src/ui/celebrate.js`: the dog's drawing, the bark, the layer it plays in, the two on/off preferences.
 - `src/ui/settings-dialog.js`: the Celebrations tab.
 - `styles.css`, "Celebrations" section: the pivot points and keyframes.

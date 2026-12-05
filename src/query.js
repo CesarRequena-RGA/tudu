@@ -3,6 +3,7 @@
 
 import { BUCKETS, addDays, bucketOf } from './dates.js';
 import { defaultViewConfig, getField, getTask, moveTask, replaceValue, valuesOf } from './model.js';
+import { matchesSearch } from './search.js';
 
 /** @typedef {import('./model.js').Data} Data */
 /** @typedef {import('./model.js').Task} Task */
@@ -31,23 +32,6 @@ export function groupableFields(data) {
 }
 
 /**
- * @param {Task} task @param {string} search
- * @param {Data} data
- */
-function matchesSearch(task, search, data) {
-  const q = search.trim().toLowerCase();
-  if (!q) return true;
-  const textValues = data.fields.filter((f) => f.type === 'text').map((f) => String(task.values[f.id] ?? ''));
-  const optionLabels = data.fields
-    .filter((f) => f.type === 'select')
-    .flatMap((f) => valuesOf(task, f.id).map((id) => f.options.find((o) => o.id === id)?.label ?? ''));
-  const item = /** @type {any} */ (task); // a task, or a note (body, no subtasks or comments)
-  return [item.title, item.description ?? '', item.body ?? '', ...(item.subtasks ?? []).map((s) => s.title), ...(item.comments ?? []).map((c) => c.text), ...textValues, ...optionLabels].some((text) =>
-    text.toLowerCase().includes(q),
-  );
-}
-
-/**
  * True if the task passes every active filter. Within one field the selected values are OR-ed
  * (a task with several values matches if any of them is selected); across fields they are AND-ed.
  * A field in `config.exclude` works the other way round: matching tasks are hidden.
@@ -63,7 +47,7 @@ export function matchesView(task, config, data, today) {
     const exclude = config.exclude?.includes(fieldId);
     if (exclude ? hit : !hit) return false;
   }
-  return matchesSearch(task, config.search ?? '', data);
+  return matchesSearch(task, config.search ?? '', data, today);
 }
 
 /**

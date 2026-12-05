@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as storage from '../src/storage.js';
+import { addTask } from '../src/model.js';
 import { createStore } from '../src/store.js';
 import { addNote, removeNote } from '../src/notes.js';
 
@@ -231,12 +232,13 @@ test('rescan: other apps’ edits, renames, copies and deletes', async () => {
   await folder.write('notes/B.md', note('b1', 'B'));
   const store = await connected(folder);
 
-  // An edit to the open note is skipped now, and picked up once it's closed.
+  // An edit to the open note, which has no unsaved edits here: reloaded, with a 'reloaded' event.
+  const events = [];
+  store.subscribe((reason, detail) => events.push([reason, detail]));
   await folder.write('notes/A.md', note('a1', 'A', 'Edited elsewhere'));
   await store.rescanNotes('a1');
-  assert.equal(store.data.notes.find((x) => x.id === 'a1').body, 'First\n');
-  await store.rescanNotes(null);
   assert.equal(store.data.notes.find((x) => x.id === 'a1').body, 'Edited elsewhere\n');
+  assert.deepEqual(events.at(-1), ['reloaded', 'a1']);
 
   // Renamed in another app (same id, old file gone): the same note, not a second one.
   await folder.write('notes/B renamed.md', await folder.read('notes/B.md'));
@@ -295,4 +297,95 @@ test('Reconnect says so when the browser refuses access without asking', async (
   await store.reconnect();
   assert.equal(store.status, 'error');
   assert.match(store.errorMessage, /Todos/);
+});
+
+// ---- Other apps changing the same files (e.g. the MCP server) ---------------------
+
+/** Records 'conflict' and 'reloaded' events. */
+function events(store) {
+  const list = [];
+  store.subscribe((reason, detail) => reason !== 'status' && reason !== 'data' && list.push([reason, detail]));
+  return list;
+}
+const backups = (folder) => storage.listBackups(folder);
+
+test('todos.json changed by another app is loaded when TuDú gets focus back', async () => {
+  const folder = new FakeDir();
+  const store = await connected(folder);
+  store.update((data) => addTask(data, { title: 'Mine' }));
+  await store.settled();
+  const json = JSON.parse(await folder.read('todos.json'));
+  json.tasks.push({ ...json.tasks[0], id: 't-mcp', title: 'From the assistant' });
+  await folder.write('todos.json', JSON.stringify(json));
+  await store.refreshFromFolder(null);
+  assert.deepEqual(store.data.tasks.map((t) => t.title).sort(), ['From the assistant', 'Mine']);
+  // Nothing is written back just for loading it, and the next change keeps both.
+  store.update((data) => addTask(data, { title: 'Later' }));
+  await store.settled();
+  assert.equal(JSON.parse(await folder.read('todos.json')).tasks.length, 3);
+  assert.deepEqual(await backups(folder), []);
+});
+
+test('a save never overwrites todos.json changed by another app: the file wins, TuDú’s version is backed up', async () => {
+  const folder = new FakeDir();
+  const store = await connected(folder);
+  const seen = events(store);
+  store.update((data) => addTask(data, { title: 'Base' }));
+  await store.settled();
+  // The other app writes while TuDú still has the old copy (no focus change in between)…
+  const json = JSON.parse(await folder.read('todos.json'));
+  json.tasks[0].title = 'Renamed by the assistant';
+  await folder.write('todos.json', JSON.stringify(json));
+  // …and then TuDú saves a change of its own.
+  store.update((data) => addTask(data, { title: 'Typed in TuDú' }));
+  await store.settled();
+  assert.deepEqual(JSON.parse(await folder.read('todos.json')).tasks.map((t) => t.title), ['Renamed by the assistant']);
+  assert.deepEqual(store.data.tasks.map((t) => t.title), ['Renamed by the assistant']);
+  const [name] = await backups(folder);
+  const kept = JSON.parse(await folder.read(`.tudu-backups/${name}/todos.json`));
+  assert.deepEqual(kept.tasks.map((t) => t.title).sort(), ['Base', 'Typed in TuDú']);
+  assert.equal(seen.filter(([r]) => r === 'conflict').length, 1);
+});
+
+test('the open note with unsaved edits keeps TuDú’s version; the other app’s goes to a backup', async () => {
+  const folder = new FakeDir();
+  await folder.write('notes/A.md', note('a1', 'A', 'First'));
+  const store = await connected(folder);
+  const seen = events(store);
+  store.update(() => (store.data.notes[0].body = 'Typed in TuDú'));
+  await folder.write('notes/A.md', note('a1', 'A', 'Written by the assistant'));
+  await store.rescanNotes('a1');
+  await store.settled();
+  assert.match(await folder.read('notes/A.md'), /Typed in TuDú/);
+  const names = await backups(folder);
+  assert.equal(names.length, 1, 'one backup, not one per check');
+  assert.match(await folder.read(`.tudu-backups/${names[0]}/notes/A.md`), /Written by the assistant/);
+  assert.deepEqual(seen.map(([r]) => r), ['conflict']);
+});
+
+test('a note changed on disk before TuDú noticed is backed up before TuDú overwrites it', async () => {
+  const folder = new FakeDir();
+  await folder.write('notes/B.md', note('b1', 'B', 'First'));
+  const store = await connected(folder);
+  await folder.write('notes/B.md', note('b1', 'B', 'Appended by the assistant'));
+  store.update(() => (store.data.notes[0].pinned = true));
+  await store.settled();
+  assert.match(await folder.read('notes/B.md'), /pinned: true/);
+  const [name] = await backups(folder);
+  assert.match(await folder.read(`.tudu-backups/${name}/notes/B.md`), /Appended by the assistant/);
+});
+
+test('the open note renamed by another app (no unsaved edits) is the same note, reloaded', async () => {
+  const folder = new FakeDir();
+  await folder.write('notes/Kickoff.md', note('k1', 'Kickoff', 'Body'));
+  const store = await connected(folder);
+  const seen = events(store);
+  await folder.write('notes/Kickoff ClientX.md', note('k1', 'Kickoff ClientX', 'Body'));
+  await folder.remove('notes/Kickoff.md');
+  await store.rescanNotes('k1');
+  assert.deepEqual(store.data.notes.map((n) => [n.id, n.file]), [['k1', 'Kickoff ClientX.md']]);
+  assert.deepEqual(seen, [['reloaded', 'k1']]);
+  store.update(() => {});
+  await store.settled();
+  assert.deepEqual(await folder.list(), ['Kickoff ClientX.md']);
 });

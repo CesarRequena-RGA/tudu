@@ -5,6 +5,7 @@
 //     for the moment between a change and the file write, and the only storage in other browsers.
 //     Without a folder, notes are kept in localStorage too, and their images in IndexedDB.
 
+import { BACKUPS_DIR } from './backups.js';
 import { ATTACHMENTS_DIR, NOTES_DIR } from './notes.js';
 
 const FILE_NAME = 'todos.json';
@@ -76,11 +77,25 @@ export async function hasPermission(handle, ask) {
   return ask && (await handle.requestPermission(options)) === 'granted';
 }
 
-/** @param {FileSystemDirectoryHandle} handle @returns {Promise<unknown | null>} null if no file yet */
+/**
+ * todos.json and its modified time.
+ * @param {FileSystemDirectoryHandle} handle
+ * @returns {Promise<{ data: unknown, lastModified: number } | null>} null if no file yet
+ */
 export async function readFolder(handle) {
   try {
     const file = await (await handle.getFileHandle(FILE_NAME)).getFile();
-    return JSON.parse(await file.text());
+    return { data: JSON.parse(await file.text()), lastModified: file.lastModified };
+  } catch (error) {
+    if (error?.name === 'NotFoundError') return null;
+    throw error;
+  }
+}
+
+/** The modified time of todos.json, or null if there's none. @param {FileSystemDirectoryHandle} handle */
+export async function folderModified(handle) {
+  try {
+    return (await (await handle.getFileHandle(FILE_NAME)).getFile()).lastModified;
   } catch (error) {
     if (error?.name === 'NotFoundError') return null;
     throw error;
@@ -88,8 +103,8 @@ export async function readFolder(handle) {
 }
 
 /**
- * Writes the file. createWritable() writes to a temporary file and swaps it in on close(),
- * so a crash mid-write never leaves a half-written todos.json.
+ * Writes the file and returns its new modified time. createWritable() writes to a temporary file
+ * and swaps it in on close(), so a crash mid-write never leaves a half-written todos.json.
  * @param {FileSystemDirectoryHandle} handle @param {object} data
  */
 export async function writeFolder(handle, data) {
@@ -97,6 +112,7 @@ export async function writeFolder(handle, data) {
   const writable = await fileHandle.createWritable();
   await writable.write(JSON.stringify(data, null, 2));
   await writable.close();
+  return (await fileHandle.getFile()).lastModified;
 }
 
 // ---- Notes in the folder -------------------------------------------------
@@ -137,6 +153,28 @@ export async function writeNoteFile(handle, name, text) {
   await writable.write(text);
   await writable.close();
   return (await fileHandle.getFile()).lastModified;
+}
+
+/** A note file's text, or null if it isn't there. @param {FileSystemDirectoryHandle} handle @param {string} name */
+export async function readNoteFile(handle, name) {
+  try {
+    const dir = await notesDir(handle, false);
+    return dir ? await (await (await dir.getFileHandle(name)).getFile()).text() : null;
+  } catch (error) {
+    if (error?.name === 'NotFoundError') return null;
+    throw error;
+  }
+}
+
+/** A note file's modified time, or null if it isn't there. @param {FileSystemDirectoryHandle} handle @param {string} name */
+export async function noteFileModified(handle, name) {
+  try {
+    const dir = await notesDir(handle, false);
+    return dir ? (await (await dir.getFileHandle(name)).getFile()).lastModified : null;
+  } catch (error) {
+    if (error?.name === 'NotFoundError') return null;
+    throw error;
+  }
 }
 
 /** @param {FileSystemDirectoryHandle} handle @param {string} name */
@@ -187,6 +225,44 @@ export async function readAttachment(handle, name) {
   } catch {
     return null;
   }
+}
+
+// ---- Backups in the folder (.tudu-backups/<name>/) ----------------------------
+
+/**
+ * Writes files into one backup folder, keeping their relative paths ("todos.json", "notes/X.md").
+ * @param {FileSystemDirectoryHandle} handle @param {string} name the backup folder's name
+ * @param {{ path: string, text: string }[]} files
+ */
+export async function writeBackup(handle, name, files) {
+  const root = await (await handle.getDirectoryHandle(BACKUPS_DIR, { create: true })).getDirectoryHandle(name, { create: true });
+  for (const { path, text } of files) {
+    const parts = path.split('/');
+    let dir = root;
+    for (const part of parts.slice(0, -1)) dir = await dir.getDirectoryHandle(part, { create: true });
+    const writable = await (await dir.getFileHandle(/** @type {string} */ (parts.at(-1)), { create: true })).createWritable();
+    await writable.write(text);
+    await writable.close();
+  }
+}
+
+/** Names of the backup folders. @param {FileSystemDirectoryHandle} handle @returns {Promise<string[]>} */
+export async function listBackups(handle) {
+  try {
+    const dir = await handle.getDirectoryHandle(BACKUPS_DIR);
+    const names = [];
+    for await (const [name, entry] of /** @type {any} */ (dir).entries()) if (entry.kind === 'directory') names.push(name);
+    return names;
+  } catch (error) {
+    if (error?.name === 'NotFoundError') return [];
+    throw error;
+  }
+}
+
+/** Deletes one backup folder and what's in it. @param {FileSystemDirectoryHandle} handle @param {string} name */
+export async function removeBackup(handle, name) {
+  const dir = await handle.getDirectoryHandle(BACKUPS_DIR);
+  await dir.removeEntry(name, { recursive: true });
 }
 
 // ---- Notes in this browser (no folder) ---------------------------------------

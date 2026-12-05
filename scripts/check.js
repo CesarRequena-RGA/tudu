@@ -6,7 +6,7 @@ import { join, relative, resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
 const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]));
-const jsFiles = ['src', 'scripts', 'tests', 'editor'].flatMap((d) => walk(join(root, d))).filter((f) => f.endsWith('.js'));
+const jsFiles = ['src', 'scripts', 'tests', 'editor', 'mcp'].flatMap((d) => walk(join(root, d))).filter((f) => f.endsWith('.js'));
 
 for (const file of [...jsFiles, join(root, 'sw.js')]) execFileSync(process.execPath, ['--check', file]);
 

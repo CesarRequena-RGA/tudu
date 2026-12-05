@@ -294,18 +294,30 @@ document.addEventListener('keydown', (event) => {
 
 // ---- Store events ---------------------------------------------------------
 
-store.subscribe((reason) => {
+store.subscribe((reason, detail) => {
   if (reason === 'status') {
     renderSidebar($('sidebar'), ctx);
     renderBanner($('banner'), ctx);
+    return;
+  }
+  if (reason === 'conflict') {
+    toast(detail ?? '', { label: 'OK', onClick: () => {} });
+    return;
+  }
+  if (reason === 'reloaded') {
+    // The open note was changed by another app (and had no unsaved edits here): show the new text.
+    if (detail && openNoteId() === detail) {
+      closeNote(ctx, { restoreFocus: false });
+      ctx.openNote(detail);
+    }
     return;
   }
   render();
   refreshTaskPanel($('task-dialog'), ctx);
 });
 
-// Notes added or changed by other apps (Obsidian, a transcription tool…) show up on return.
-window.addEventListener('focus', () => void store.rescanNotes(openNoteId()));
+// Tasks and notes changed by other apps (the MCP server, Obsidian, a transcription tool…) show up on return.
+window.addEventListener('focus', () => void store.refreshFromFolder(openNoteId()));
 
 // Shadow under the fixed top area once the tasks start scrolling beneath it.
 const main = /** @type {HTMLElement} */ (document.querySelector('.main'));
@@ -319,6 +331,8 @@ const flushAll = () => {
   store.flush();
 };
 document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && flushAll());
+// Also when the window loses focus: another app (e.g. the MCP server) may change the files next.
+window.addEventListener('blur', flushAll);
 window.addEventListener('pagehide', flushAll);
 
 // Re-render at midnight-ish so "Today" stays correct when the app stays open.

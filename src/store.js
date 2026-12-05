@@ -11,9 +11,16 @@
 //     and never while another note uses that name. Names are compared ignoring case, as macOS does.
 //   - A new file name never takes a name already on disk.
 //   - Two files with the same id (a copy made in Finder or Obsidian) become two notes.
+//
+// Other apps (the MCP server, Obsidian, iCloud) may change the same files while TuDú is open:
+//   - On focus, todos.json is reloaded if it changed, and note files are re-read (rescanNotes).
+//   - A file that changed on disk since TuDú last read or wrote it is never overwritten blindly.
+//     todos.json: the file wins and TuDú's version goes to .tudu-backups/. A note: TuDú's version
+//     is written and the other one goes to .tudu-backups/. Either way a 'conflict' event says so.
 
+import { backupName, backupsToRemove } from './backups.js';
 import { normalizeData, uid } from './model.js';
-import { attachmentName, attachmentsIn, needsRename, noteFromFile, noteToFile, uniqueFileName } from './notes.js';
+import { NOTES_DIR, attachmentName, attachmentsIn, needsRename, noteFromFile, noteToFile, uniqueFileName } from './notes.js';
 import * as storage from './storage.js';
 
 const SAVE_DELAY_MS = 400;
@@ -43,6 +50,8 @@ export function createStore(io = storage) {
   let saveTimer = 0;
   /** todos.json as last written, to skip writes when only notes changed. */
   let lastTasksJson = '';
+  /** Modified time of todos.json when last read or written (null: no file), to notice other apps' changes. */
+  let tasksModified = /** @type {number | null} */ (null);
   /** Per note id: the file it was saved as and its text, as last written or read. */
   const written = new Map();
   /** Per file name (lower case): modified time when last read or written, to notice changes from other apps. */
@@ -53,7 +62,8 @@ export function createStore(io = storage) {
   let queue = Promise.resolve();
   const listeners = new Set();
 
-  const emit = (reason) => listeners.forEach((fn) => fn(reason));
+  /** @param {'data' | 'status' | 'conflict' | 'reloaded'} reason @param {string} [detail] */
+  const emit = (reason, detail) => listeners.forEach((fn) => fn(reason, detail));
   const setStatus = (next, message = '') => {
     status = next;
     errorMessage = message;
@@ -66,6 +76,26 @@ export function createStore(io = storage) {
     return run;
   };
   const dir = () => /** @type {FileSystemDirectoryHandle} */ (folder);
+
+  /**
+   * Copies files into a new folder in .tudu-backups/, then removes old backups.
+   * @param {{ path: string, text: string }[]} files
+   */
+  async function backup(files) {
+    const existing = await io.listBackups(dir());
+    await io.writeBackup(dir(), backupName(new Date(), (n) => existing.includes(n)), files);
+    for (const name of backupsToRemove(await io.listBackups(dir()), new Date())) await io.removeBackup(dir(), name).catch(() => {});
+  }
+
+  /** Takes todos.json from the folder, keeping the notes in memory. @param {{ data: unknown, lastModified: number }} file */
+  function useTasksFile(file) {
+    const fileData = normalizeData(file.data);
+    fileData.notes = data.notes;
+    data = fileData;
+    tasksModified = file.lastModified;
+    lastTasksJson = tasksJson(data);
+    io.writeLocal(JSON.parse(lastTasksJson));
+  }
 
   // ---- Notes -----------------------------------------------------------------
 
@@ -133,6 +163,7 @@ export function createStore(io = storage) {
       const before = written.get(note.id);
       if (before && before.text === text && before.file === file) continue;
       const title = note.title; // the title this file is named after, even if it changes while writing
+      if (before && lc(before.file) === lc(file)) await keepOtherVersion(note, file);
       modified.set(lc(file), await io.writeNoteFile(dir(), file, text));
       // The old file is removed only once the new one exists, and only if no note uses that name now.
       if (before?.file && lc(before.file) !== lc(file) && !claimed.has(lc(before.file))) {
@@ -150,6 +181,21 @@ export function createStore(io = storage) {
       await io.deleteNoteFile(dir(), file);
       modified.delete(lc(file));
     }
+  }
+
+  /**
+   * Before overwriting a note file: if another app changed it since TuDú read or wrote it, that
+   * version goes to a backup (TuDú's is about to be written).
+   * @param {Note} note @param {string} file
+   */
+  async function keepOtherVersion(note, file) {
+    const known = modified.get(lc(file));
+    const onDisk = await io.noteFileModified(dir(), file);
+    if (known === undefined || onDisk === null || onDisk === known) return;
+    const text = await io.readNoteFile(dir(), file);
+    if (text === null) return;
+    await backup([{ path: `${NOTES_DIR}/${file}`, text }]);
+    emit('conflict', `“${note.title || 'Untitled'}” was also changed by another app. TuDú kept your version; the other one is in .tudu-backups.`);
   }
 
   /** Remembers a note's current text as saved, so it isn't written again until it changes. @param {Note} note */
@@ -233,8 +279,20 @@ export function createStore(io = storage) {
     try {
       const json = tasksJson(data);
       if (json !== lastTasksJson) {
-        await io.writeFolder(folder, JSON.parse(json));
-        lastTasksJson = json;
+        const onDisk = await io.folderModified(folder);
+        if (onDisk !== null && onDisk !== tasksModified) {
+          // Another app changed todos.json since TuDú read it: its version wins, TuDú's is kept aside.
+          const file = await io.readFolder(folder);
+          if (file) {
+            await backup([{ path: 'todos.json', text: json }]);
+            useTasksFile(file);
+            emit('data');
+            emit('conflict', 'Your list was changed by another app, so TuDú reloaded it. Your last change is kept in .tudu-backups.');
+          }
+        } else {
+          tasksModified = await io.writeFolder(folder, JSON.parse(json));
+          lastTasksJson = json;
+        }
       }
       if (notesInFolder) await writeNotes();
       setStatus('connected');
@@ -264,13 +322,9 @@ export function createStore(io = storage) {
     // Only notes kept in this browser move into the folder; notes of a previous folder stay there.
     const localFiles = notesInFolder ? [] : noteFiles();
     const fromFile = await io.readFolder(folder);
-    const fileData = fromFile ? normalizeData(fromFile) : null;
     lastTasksJson = '';
-    if (fileData && fileData.updatedAt >= data.updatedAt) {
-      data = fileData;
-      io.writeLocal(JSON.parse(tasksJson(data)));
-      lastTasksJson = tasksJson(data);
-    }
+    tasksModified = fromFile?.lastModified ?? null;
+    if (fromFile && normalizeData(fromFile.data).updatedAt >= data.updatedAt) useTasksFile(fromFile);
     await enqueue(async () => {
       await loadFolderNotes(localFiles);
       await writeToFolder();
@@ -410,9 +464,31 @@ export function createStore(io = storage) {
     },
 
     /**
-     * Picks up note files added, changed, renamed or deleted by other apps (called when the window
-     * regains focus). The note open in the panel is left alone: TuDú's version wins on its next save,
-     * and the file is looked at again on a later scan.
+     * Picks up changes other apps made while TuDú was in the background (called when the window
+     * regains focus): todos.json, then the note files.
+     * @param {string | null} openNoteId
+     */
+    async refreshFromFolder(openNoteId) {
+      if (!folder || status === 'needs-permission') return;
+      await enqueue(async () => {
+        if (saveTimer) return; // a change of TuDú's is about to be saved; that save checks the file
+        let file = null;
+        try {
+          if ((await io.folderModified(dir())) !== tasksModified) file = await io.readFolder(dir());
+        } catch {
+          return;
+        }
+        if (!file) return;
+        useTasksFile(file);
+        emit('data');
+      });
+      await this.rescanNotes(openNoteId);
+    },
+
+    /**
+     * Picks up note files added, changed, renamed or deleted by other apps. The note open in the
+     * editor is reloaded if TuDú has no unsaved edits in it ('reloaded' event); otherwise TuDú's
+     * version is kept, the other one goes to a backup, and a 'conflict' event says so.
      * @param {string | null} openNoteId
      */
     async rescanNotes(openNoteId) {
@@ -425,18 +501,33 @@ export function createStore(io = storage) {
           return;
         }
         let changed = false;
+        let reloaded = '';
         const fieldsBefore = JSON.stringify(data.fields);
         const names = new Set(files.map((f) => lc(f.name)));
         for (const { name, file } of files) {
           const key = lc(name);
           if (modified.get(key) === file.lastModified) continue;
           const current = data.notes.find((n) => n.file && lc(n.file) === key);
-          if (current && current.id === openNoteId) continue;
           let text;
           try {
             text = await file.text();
           } catch {
             continue;
+          }
+          if (current && current.id === openNoteId) {
+            const saved = written.get(current.id);
+            const unsaved = !saved || saved.text !== noteToFile(data, current) || lc(saved.file) !== key;
+            if (unsaved) {
+              try {
+                await backup([{ path: `${NOTES_DIR}/${name}`, text }]);
+              } catch {
+                continue; // try again on the next scan
+              }
+              modified.set(key, file.lastModified);
+              scheduleSave();
+              emit('conflict', `“${current.title || 'Untitled'}” was also changed by another app. TuDú kept your version; the other one is in .tudu-backups.`);
+              continue;
+            }
           }
           modified.set(key, file.lastModified);
           const note = noteFromFile(data, name, text, new Date(file.lastModified).toISOString());
@@ -445,7 +536,9 @@ export function createStore(io = storage) {
           let target = current;
           if (!target) {
             const sameId = data.notes.find((n) => n.id === note.id);
-            if (sameId && sameId.id !== openNoteId && !(sameId.file && names.has(lc(sameId.file)))) target = sameId;
+            // The open note counts too when it has no unsaved edits (e.g. retitled by the MCP server).
+            const openAndEdited = sameId?.id === openNoteId && written.get(sameId.id)?.text !== noteToFile(data, sameId);
+            if (sameId && !openAndEdited && !(sameId.file && names.has(lc(sameId.file)))) target = sameId;
           }
           if (target && !hasIdInFile(note)) note.id = target.id;
           if (data.notes.some((n) => n !== target && n.id === note.id)) note.id = uid();
@@ -455,6 +548,7 @@ export function createStore(io = storage) {
           if (target) {
             written.delete(target.id);
             data.notes.splice(data.notes.indexOf(target), 1, note);
+            if (target.id === openNoteId) reloaded = note.id;
           } else data.notes.push(note);
           written.set(note.id, { file: name, text: saved });
           changed = true;
@@ -468,6 +562,7 @@ export function createStore(io = storage) {
         }
         if (JSON.stringify(data.fields) !== fieldsBefore) scheduleSave();
         if (changed) emit('data');
+        if (changed && reloaded && data.notes.some((n) => n.id === reloaded)) emit('reloaded', reloaded);
       });
     },
 

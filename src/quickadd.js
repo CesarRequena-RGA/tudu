@@ -35,8 +35,8 @@ export function parseQuickAdd(text, today) {
   return result;
 }
 
-/** @param {string} word */
-function parseImportance(word) {
+/** "high", "medium" or "low" for !high, !med, !1…, else null. @param {string} word */
+export function parseImportance(word) {
   const w = word.toLowerCase();
   if (w === '1' || w.startsWith('hi')) return 'high';
   if (w === '2' || w.startsWith('med')) return 'medium';

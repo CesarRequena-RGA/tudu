@@ -43,6 +43,10 @@ Pasting several lines (from Notes, Notion, Slack, a list…) asks whether to cre
 
 Keyboard: `q` add a task (`n` on the Notes side) · `/` search · `Esc` close · `⌘Z` undo the last delete or completion.
 
+### Search
+
+Press `/` and type. Case and accents don't matter (`reunion` finds "Reunión"), and every word must appear somewhere in the task or note. Also: `"exact phrase"`, `-word` to leave out, and the quick-add shortcuts as filters: `#ClientX`, `@Ana`, `!high`, `^today`, `^friday`, `^2026-12-24`, `^overdue`, `^week` (today to 7 days ahead), `^none` (no deadline).
+
 ### Notes
 
 Switch to **Notes** at the top of the sidebar. Each side keeps its own views, filters and layout.
@@ -56,12 +60,50 @@ Switch to **Notes** at the top of the sidebar. Each side keeps its own views, fi
 - **Make task** turns the checklist items in the selection (or the line the cursor is on) into tasks, with the note's project and other values.
 - Notes are listed pinned first, then most recently edited. They have exactly the same fields as tasks, Deadline included.
 
+## Using TuDú from Claude (MCP server)
+
+`mcp/server.js` is a local [MCP](https://modelcontextprotocol.io) server: Claude Code (or another MCP client) can read and change your tasks, notes and fields, working directly on the files in your folder. Nothing leaves your Mac except what you ask Claude about, which goes to Claude like anything else you share in a chat.
+
+**Set up** (Node.js 20+, no `npm install` needed), with the folder you chose in TuDú:
+
+```bash
+claude mcp add tudu -s user -e TUDU_DIR="$HOME/Documents/Todos" -- node "$PWD/mcp/server.js"
+```
+
+Run it from this repository's folder (`$PWD`), or write the full path to `mcp/server.js`. Then ask Claude things like "what's overdue?", "find my notes about the ClientX budget", "add a task to call Ana on Friday #ClientX", or use the prompts `/mcp__tudu__suggest_tags` (fill in missing projects or owners) and `/mcp__tudu__capture` (turn an email or meeting from another connector into tasks or a note).
+
+| Tools | What they do |
+|---|---|
+| `list_tasks`, `list_fields`, `run_view` | Read tasks (filters, search, details by id), fields and their values, your saved views |
+| `search_notes`, `get_notes` | Find notes (titles, fields and short snippets only), then read up to 5 at a time, whole or only the matching sections |
+| `quick_add`, `update_task`, `complete_task`, `add_subtask`, `add_comment` | Prepare task changes |
+| `create_note`, `append_to_note`, `update_note`, `note_to_tasks` | Prepare note changes (`update_note` replaces one exact passage) |
+| `add_field` | Prepare a new field (pick-list, date or text) |
+| `apply_changes` | Write prepared changes, after you confirm |
+
+**Nothing is written without your confirmation.** The write tools only prepare a change and show a summary (before → after). `apply_changes` then asks you in a dialog with every summary; only *Accept* writes. Claude is also told to ask which notes to read (and how many tokens they are) before reading them.
+
+If your client can't show that dialog, the server refuses to write. You can instead start it with `TUDU_CONFIRM=client` (add `-e TUDU_CONFIRM=client` to the command above) and make Claude Code always ask before `apply_changes`, in `~/.claude/settings.json`:
+
+```json
+{ "permissions": { "ask": ["mcp__tudu__apply_changes"] } }
+```
+
+That is weaker: modes that skip permission prompts skip this one too.
+
+**With TuDú open:** TuDú saves when its window loses focus and reloads changed files when it gets focus back, so changes from Claude show up when you return. If both change the same file at once, nothing is lost: TuDú keeps the other version in `.tudu-backups/` and tells you.
+
+**Backups:** before every change it applies, the server copies the files it's about to change (and `todos.json`) to `.tudu-backups/<date and time>/` in your folder. Backups older than 7 days, and all but the latest 20, are deleted automatically. To undo a change, quit TuDú (or switch away from it), copy the files from a backup folder back to the same places, and return to TuDú.
+
+Spec: [docs/specs/mcp.md](docs/specs/mcp.md).
+
 ## Where your data lives
 
 | Place | What |
 |---|---|
 | `todos.json` in your chosen folder | Tasks, fields and views. Plain JSON, so it works with Time Machine and iCloud Drive |
 | `notes/*.md` in your chosen folder | One Markdown file per note; images in `notes/attachments/` |
+| `.tudu-backups/` in your chosen folder | Copies of files from before the MCP server changed them, or from a conflict between TuDú and another app. Pruned automatically (7 days, at most 20) |
 | Browser storage (`localStorage`, IndexedDB) | A safety copy of tasks, updated instantly. Without a folder (and in Safari/Firefox), also your notes and their images |
 
 When both exist, the one changed most recently wins. A multiple-value field stores a list of ids (`"project": ["…", "…"]`); other fields store a single string. **No task data is ever sent anywhere or stored in this repository.** `.gitignore` blocks `todos*.json` as an extra guard.
@@ -118,6 +160,8 @@ src/
   query.js            Filtering, sorting, grouping (pure)
   dates.js            Date helpers and deadline buckets (pure)
   quickadd.js         Quick-add parser (pure)
+  search.js           Search: accents, phrases, exclusions, #@!^ filters, ranking, snippets (pure; app and MCP server)
+  backups.js          Backup folder names and pruning (pure; app and MCP server)
   autocomplete.js     Shortcut suggestions (pure)
   paste.js            Split pasted text into task lines (pure)
   emoji-data.js       Generated Unicode emoji list (scripts/build-emoji.js)
@@ -125,13 +169,20 @@ src/
   notes.js            Notes as Markdown files: read/write, file and image names (pure)
   frontmatter.js      YAML header of note files, keeping other apps' keys (pure)
   storage.js          Folder (File System Access API), localStorage, IndexedDB, export/import
-  store.js            State, change notifications, debounced saving; notes saved file by file
+  store.js            State, change notifications, debounced saving; notes saved file by file; reloads and conflict backups when other apps change the files
   app.js              Wiring, keyboard shortcuts
   ui/                 Rendering (drag.js: pointer-based drag to reorder): sidebar, toolbar/filters, quick add, task list/board, task panel, note list, note panel, fields dialog
+mcp/                  Local MCP server (Node, no dependencies), not part of the website
+  server.js           MCP over stdio (JSON-RPC), confirmation dialog, apply
+  tools.js            Tool and prompt definitions, server instructions
+  read.js             Read tools (pure)
+  changes.js          Write tools: prepare a summary, run on confirm (pure)
+  common.js           Fields by name, values by label (pure)
+  folder.js           Reading the folder, backups, atomic writes
 editor/index.js       Note editor source (Tiptap), built into vendor/editor.js
 vendor/editor.js      Prebuilt editor, loaded when a note opens (generated: don't edit)
 docs/specs/           Feature specs
-tests/                Unit tests for the pure modules
+tests/                Unit tests for the pure modules, the store, and the MCP server (against a temporary folder)
 ```
 
 New code that has logic belongs in a pure module with tests; `ui/` should only render and call into it.
@@ -147,5 +198,5 @@ Every push to `main` runs `npm run check` and deploys to **GitHub Pages** via `.
 - **Owner:** Cesar Requena.
 - **Data:** personal tasks, stored only on the user's machine. The public repo contains code only.
 - **Variables / secrets:** none.
-- **Dependencies:** none at runtime. Dev only: Tiptap (MIT) and esbuild, to build `vendor/editor.js`; `.npmrc` sets a 3-day release-age cooldown.
-- **Recovery:** your data is a plain JSON file. Back it up with Time Machine/iCloud, or **Export**. To roll back the app, revert the commit on `main`; the deploy reruns.
+- **Dependencies:** none at runtime (the app and the MCP server). Dev only: Tiptap (MIT) and esbuild, to build `vendor/editor.js`; `.npmrc` sets a 3-day release-age cooldown.
+- **Recovery:** your data is a plain JSON file. Back it up with Time Machine/iCloud, or **Export**. Changes made through the MCP server can be undone from `.tudu-backups/` (see above). To roll back the app, revert the commit on `main`; the deploy reruns.

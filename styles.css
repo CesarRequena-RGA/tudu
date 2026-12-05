@@ -542,10 +542,6 @@ textarea:focus {
 }
 
 /* Settings › AI assistant (MCP) */
-.mcp-intro {
-  margin-bottom: 16px;
-  color: var(--text-muted);
-}
 .mcp-fields {
   display: grid;
   gap: 6px;
@@ -3375,14 +3371,23 @@ body[data-side='notes'] #quick-add-submit {
 @keyframes dog-hb-stride { 0%, 100% { transform: rotate(12deg); } 45% { transform: rotate(-16deg) translateY(-5px); } }
 @keyframes dog-tail-run { 0%, 100% { transform: rotate(-28deg); } 50% { transform: rotate(-14deg); } }
 
-/* Settings header: the celebrations on/off button, next to the theme switch. */
-.settings-title-row .celebrations-switch {
-  margin-left: auto;
+/* Settings › Celebrations: one row per switch, the label with a line of detail under it. */
+.settings-switch {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 0;
+  color: var(--text);
 }
-.settings-title-row .celebrations-switch + .theme-switch {
-  margin-left: 0;
+.settings-switch .switch-track {
+  flex: none;
+  margin-top: 2px;
 }
-.celebrations-switch .seg-btn {
-  width: 36px;
-  padding: 0;
+.settings-switch-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.settings-switch + .settings-actions {
+  margin-top: 10px;
 }

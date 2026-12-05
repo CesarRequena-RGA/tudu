@@ -14,6 +14,7 @@ const types = {
   '.webmanifest': 'application/manifest+json',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.m4a': 'audio/mp4',
 };
 
 createServer(async (req, res) => {

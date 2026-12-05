@@ -1,32 +1,37 @@
 // Celebrations when a task is completed: the dog from the logo peeks up, jumps, tilts its head or
 // runs across the screen, or bones burst out of the checkbox. Which one is picked in ../celebrate.js.
-// Purely decorative: hidden from screen readers and never takes clicks. On by default; turned off
-// in Settings (remembered in this browser).
+// A short bark (sounds/bark.m4a) plays with it. Purely decorative: hidden from screen readers and
+// never takes clicks. The animation and the sound are both on by default, and each is turned off
+// on its own in Settings › Celebrations (remembered in this browser).
 
 import { CELEBRATIONS, pickCelebration } from '../celebrate.js';
 
-const KEY = 'simple-todo:celebrations';
+/** @typedef {'animation' | 'sound'} CelebrationPart */
+const KEYS = { animation: 'simple-todo:celebrations', sound: 'simple-todo:celebration-sound' };
+/** When storage is blocked, the choice lasts until the page is closed. */
+const sessionOff = { animation: false, sound: false };
 
-export function celebrationsOn() {
+/** @param {CelebrationPart} part */
+export function celebrationOn(part) {
+  if (sessionOff[part]) return false;
   try {
-    return localStorage.getItem(KEY) !== 'off';
+    return localStorage.getItem(KEYS[part]) !== 'off';
   } catch {
     return true;
   }
 }
 
-/** @param {boolean} on */
-export function setCelebrations(on) {
+/** @param {CelebrationPart} part @param {boolean} on */
+export function setCelebration(part, on) {
+  sessionOff[part] = false;
   try {
-    if (on) localStorage.removeItem(KEY);
-    else localStorage.setItem(KEY, 'off');
+    if (on) localStorage.removeItem(KEYS[part]);
+    else localStorage.setItem(KEYS[part], 'off');
   } catch {
-    // Storage blocked: the choice lasts until the page is closed.
-    sessionOff = !on;
+    sessionOff[part] = !on;
   }
-  if (!on) stage?.replaceChildren();
+  if (!on && part === 'sound') barkAudio?.pause();
 }
-let sessionOff = false;
 
 /** @type {import('../celebrate.js').Celebration | null} */
 let last = null;
@@ -40,12 +45,31 @@ let stage = null;
  * (bones burst out of it).
  */
 export function celebrate(origin) {
-  if (sessionOff || !celebrationsOn()) return;
+  if (celebrationOn('sound')) bark();
+  if (!celebrationOn('animation')) return;
   const dogOnScreen = Boolean(activeDog);
   const kind = pickCelebration({ last, dogOnScreen });
   if (!dogOnScreen) last = kind;
   if (kind === 'bones') burstBones(origin);
   else showDog(kind);
+}
+
+/** @type {HTMLAudioElement | null} */
+let barkAudio = null;
+
+/** The recording peaks near full scale, so it plays at 40%. Starts over if a bark is still playing. */
+function bark() {
+  try {
+    if (!barkAudio) {
+      barkAudio = new Audio('sounds/bark.m4a');
+      barkAudio.volume = 0.4;
+    }
+    barkAudio.currentTime = 0;
+    // Refused (e.g. the browser blocks sound): the animation still plays.
+    barkAudio.play().catch(() => {});
+  } catch {
+    // No audio support: the animation still plays.
+  }
 }
 
 /**

@@ -11,7 +11,7 @@ A simple, friendly to-do app that runs in your browser and saves your tasks and 
 - **List** and **Board** layouts with fixed-width columns. Dragging a card between columns changes its value
 - **All tasks** plus your own saved views, picked from the title (“All tasks ▾”). When you change filters, grouping or layout, “Unsaved changes” appears next to the title with Save / Reset
 - Completed tasks disappear (with Undo). Turn on **Show completed tasks** in the Filters menu to see them
-- **Celebrations:** completing a task plays a short random animation with the dog from the logo (it wags, tilts its head, jumps, runs across, or throws bones). Turn them off with the paw button in Settings ([spec](docs/specs/celebrations.md))
+- **Celebrations:** completing a task plays a short random animation with the dog from the logo (it wags, tilts its head, jumps, runs across, or throws bones) and a short bark. Turn the animation or the sound off on its own in Settings › Celebrations ([spec](docs/specs/celebrations.md))
 - **Notes** next to tasks (Tasks | Notes switch in the top bar), with the same fields and tags, formatting, pasted screenshots, and checklist items you can turn into tasks. Each note is a Markdown file other apps can open ([details](#notes))
 - Light and dark mode (follows the system; change it in Settings), keyboard shortcuts, works offline, installable as an app
 
@@ -179,7 +179,7 @@ src/
   storage.js          Folder (File System Access API), localStorage, IndexedDB, export/import
   store.js            State, change notifications, debounced saving; notes saved file by file; reloads and conflict backups when other apps change the files
   app.js              Wiring, keyboard shortcuts
-  ui/                 Rendering (drag.js: pointer-based drag to reorder): top bar (appbar.js), theme, settings (settings-*.js: fields & tags, storage, AI assistant, about), toolbar/filters, quick add, task list/board, task panel, note list, note panel, celebrations (celebrate.js: the dog)
+  ui/                 Rendering (drag.js: pointer-based drag to reorder): top bar (appbar.js), theme, settings (settings-*.js: fields & tags, storage, AI assistant, celebrations, about), toolbar/filters, quick add, task list/board, task panel, note list, note panel, celebrations (celebrate.js: the dog)
 mcp/                  Local MCP server (Node, no dependencies), not part of the website
   server.js           MCP over stdio (JSON-RPC), confirmation dialog, apply
   tools.js            Tool and prompt definitions, server instructions

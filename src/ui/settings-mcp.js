@@ -92,11 +92,6 @@ export function renderMcpPane(panel, ctx) {
   update();
 
   fill(panel,
-    h(
-      'p',
-      { class: 'mcp-intro' },
-      'TuDú includes a local MCP server, so any AI app that supports MCP (Claude, Cursor, VS Code and others) can read and change your tasks and notes, right in your folder. Nothing is written without your confirmation, and a backup is made first.',
-    ),
     !folderSupported || !store.folderName
       ? h('div', { class: 'banner small' }, h('p', null, h('strong', null, 'Choose a folder first. '), 'The server works on the files in it, so your tasks need to be saved to a folder.'))
       : null,

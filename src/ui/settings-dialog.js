@@ -3,17 +3,18 @@
 // AI assistant (MCP setup) and About (the signature).
 
 import { exportFile, folderSupported, importFile } from '../storage.js';
-import { celebrationsOn, setCelebrations } from './celebrate.js';
+import { celebrate, celebrationOn, setCelebration } from './celebrate.js';
 import { fill, h, icon } from './dom.js';
 import { renderFieldsPane } from './settings-fields.js';
 import { renderMcpPane } from './settings-mcp.js';
 import { getTheme, setTheme } from './theme.js';
 
-/** @typedef {'fields' | 'storage' | 'ai' | 'about'} Section */
+/** @typedef {'fields' | 'storage' | 'ai' | 'celebrations' | 'about'} Section */
 const SECTIONS = /** @type {const} */ ([
   { id: 'fields', label: 'Fields & tags', about: 'Describe tasks with fields. Pick-list values work as tags for filters and groups.' },
   { id: 'storage', label: 'Storage & backup', about: 'Where your tasks and notes are saved, and copies of them.' },
   { id: 'ai', label: 'AI assistant', about: 'Let an AI app that supports MCP read and change your tasks and notes.' },
+  { id: 'celebrations', label: 'Celebrations', about: 'When you complete a task, the dog from the logo celebrates. Remembered in this browser.' },
   { id: 'about', label: 'About', about: '' },
 ]);
 
@@ -108,7 +109,6 @@ function build(dialog, ctx) {
         'div',
         { class: 'settings-title-row' },
         h('h2', { id: 'settings-dialog-title' }, 'Settings'),
-        celebrationsSwitch(),
         themeSwitch(),
         h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Close', onclick: () => dialog.close() }, icon('x')),
       ),
@@ -118,33 +118,6 @@ function build(dialog, ctx) {
     panel,
   );
   renderPanel(panel, ctx);
-}
-
-/** The dog's celebrations when a task is completed: on or off, in this browser. */
-function celebrationsSwitch() {
-  const tip = (on) => (on ? 'Celebrations on' : 'Celebrations off');
-  return h(
-    'div',
-    { class: 'seg celebrations-switch' },
-    h(
-      'button',
-      {
-        type: 'button',
-        class: 'seg-btn',
-        'aria-pressed': String(celebrationsOn()),
-        'aria-label': 'Celebrate completed tasks',
-        'data-tip': tip(celebrationsOn()),
-        onclick: (event) => {
-          const button = event.currentTarget;
-          const on = button.getAttribute('aria-pressed') !== 'true';
-          setCelebrations(on);
-          button.setAttribute('aria-pressed', String(on));
-          button.dataset.tip = tip(on);
-        },
-      },
-      icon('paw', 16),
-    ),
-  );
 }
 
 /** System / Light / Dark, in the header so it's one click from any tab. */
@@ -184,7 +157,43 @@ function renderPanel(panel, ctx) {
   if (current === 'fields') return renderFieldsPane(panel, ctx);
   if (current === 'ai') return renderMcpPane(panel, ctx);
   if (current === 'storage') return renderStoragePane(panel, ctx);
+  if (current === 'celebrations') return renderCelebrationsPane(panel);
   renderAboutPane(panel);
+}
+
+// ---- Celebrations -----------------------------------------------------------------
+
+/** Animation and sound, each on or off on its own, and a button to try them. @param {HTMLElement} panel */
+function renderCelebrationsPane(panel) {
+  /** @param {import('./celebrate.js').CelebrationPart} part @param {string} label @param {string} detail */
+  const toggle = (part, label, detail) =>
+    h(
+      'label',
+      { class: 'switch settings-switch' },
+      h('input', {
+        type: 'checkbox',
+        role: 'switch',
+        checked: celebrationOn(part),
+        'aria-describedby': `celebration-${part}-detail`,
+        onchange: (e) => setCelebration(part, e.target.checked),
+      }),
+      h('span', { class: 'switch-track', 'aria-hidden': 'true' }),
+      h('span', { class: 'settings-switch-text' }, h('span', null, label), h('span', { class: 'muted small', id: `celebration-${part}-detail` }, detail)),
+    );
+  fill(panel,
+    h(
+      'section',
+      { class: 'settings-section', 'aria-labelledby': 'celebrations-title' },
+      h('h3', { id: 'celebrations-title' }, 'When you complete a task'),
+      toggle('animation', 'Animation', 'The dog wags its tail, tilts its head, jumps or runs across the window, or bones fly out of the checkbox. A different one each time.'),
+      toggle('sound', 'Sound', 'A short bark.'),
+      h(
+        'div',
+        { class: 'settings-actions' },
+        h('button', { type: 'button', class: 'btn', onclick: (e) => celebrate(e.currentTarget) }, icon('paw', 16), 'Try it'),
+      ),
+    ),
+  );
 }
 
 // ---- Storage & backup -------------------------------------------------------------

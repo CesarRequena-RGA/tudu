@@ -8,9 +8,11 @@ Less chrome around the tasks, with **no feature lost**. Chosen from the design e
 (proposals C and D, with A's one-line rows):
 
 - **No sidebar, no menu.** A slim top bar holds the logo (opens About), the Tasks | Notes switch,
-  search, a saving-status chip, a sun/moon theme switch and Settings. Views are picked from the
+  search, a sun/moon theme switch and Settings. Views are picked from the
   title ("All tasks ▾"). Everything occasional lives in **Settings**, in tabs: Fields & tags (where it
-  opens), Storage & backup, AI assistant, About.
+  opens), Storage & backup, AI assistant, About. When the data isn't safe in a folder (only in this
+  browser, the folder needs a click, or saving failed), a dot on Settings (amber, or red for an
+  error) asks for attention and Settings opens on Storage & backup, whose tab carries the same dot.
 - **One-line tasks** in the list: title, then the first line of the description (muted), then the
   fields on the right. They wrap under the title only when the window is narrow.
 - **Task panel as a card:** the round checkbox completes, fields are chips under the title, "+"
@@ -34,7 +36,7 @@ Every item below must still work after the change (acceptance criteria).
 | Sidebar: My views (select, count, delete with confirm, empty hint) | Title menu: same rows, delete button per view, same hint when empty |
 | Sidebar: Show completed tasks (Tasks only) | Filters menu, a switch at the top (Tasks side) |
 | Sidebar: Fields & tags | Settings (⚙ in the top bar), first tab |
-| Sidebar: storage status, Choose/Change folder, Export, Import | Status chip in the top bar (dot + folder name: green saved, amber browser only / needs access, red error) opens Settings › Storage & backup: folder, state, Choose/Change/Reconnect, Export, Import; banner unchanged |
+| Sidebar: storage status, Choose/Change folder, Export, Import | Settings › Storage & backup: folder, state, Choose/Change/Reconnect, Export, Import. A dot on Settings when it needs attention; its name says the status. Banner unchanged |
 | Mobile: ☰ button opens the sidebar drawer | Not needed: the top bar works at phone width |
 | Header in a grey box | Plain header, same controls |
 | Search, `/` focuses, Esc clears | Top bar, same shortcuts |

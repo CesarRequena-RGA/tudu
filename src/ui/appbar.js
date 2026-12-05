@@ -1,11 +1,11 @@
-// The top bar and the view title: Tasks | Notes switch, the views menu ("All tasks ▾"), the saving
-// status chip, the light/dark switch, Settings, and the folder banner.
+// The top bar and the view title: Tasks | Notes switch, the views menu ("All tasks ▾"), the
+// light/dark switch, Settings (with a dot when the data needs a folder), and the folder banner.
 
 import { removeView } from '../model.js';
 import { countTasks, viewsOf } from '../query.js';
 import { folderSupported } from '../storage.js';
 import { fill, h, icon } from './dom.js';
-import { storageLabel, storageTone } from './settings-dialog.js';
+import { storageLabel, storageNeedsAttention, storageTone } from './settings-dialog.js';
 import { closePopover, menuButtonAttrs, openPopover } from './popover.js';
 import { effectiveTheme, onThemeChange, toggleTheme } from './theme.js';
 
@@ -108,40 +108,35 @@ function openViews(anchor, ctx) {
   /** @type {HTMLElement | null} */ (document.querySelector('#popover .nav-link[aria-current="page"]'))?.focus();
 }
 
-// ---- Top bar actions: status, theme, Settings ---------------------------------------
+// ---- Top bar actions: theme, Settings ---------------------------------------------------
 
 /**
- * The saving status chip (opens Settings › Storage), the light/dark switch and Settings.
- * Built once, then updated in place so keyboard focus stays put while saving flips the status.
+ * The light/dark switch and Settings. When the data isn't safe in a folder (only in this browser,
+ * the folder needs a click, or saving failed) a dot on Settings asks for attention, and Settings
+ * opens on Storage & backup. Built once, then updated in place so focus stays put while saving.
  * @param {HTMLElement} el
  */
 export function renderAppbarActions(el, ctx) {
   const { store } = ctx;
   if (!el.firstChild) {
     fill(el,
-      h(
-        'button',
-        { type: 'button', class: 'status-chip', onclick: () => ctx.openSettings('storage') },
-        h('span', { class: 'status-dot', 'aria-hidden': 'true' }),
-        h('span', { class: 'status-name' }),
-      ),
       h('button', { type: 'button', class: 'icon-btn appbar-btn theme-btn', onclick: () => toggleTheme() }),
       h(
         'button',
-        { type: 'button', class: 'icon-btn appbar-btn', 'aria-label': 'Settings', 'data-tip': 'Settings', onclick: () => ctx.openSettings() },
+        { type: 'button', class: 'icon-btn appbar-btn settings-btn', onclick: () => ctx.openSettings(storageNeedsAttention(store) ? 'storage' : 'fields') },
         icon('settings', 19),
+        h('span', { class: 'attention-dot', 'aria-hidden': 'true' }),
       ),
     );
     // Follow the system's light/dark changes while no theme is forced.
     onThemeChange(() => updateThemeButton(el));
   }
-  const chip = /** @type {HTMLElement} */ (el.querySelector('.status-chip'));
-  const label = storageLabel(store);
-  chip.setAttribute('aria-label', `${label}. Storage settings`);
-  chip.setAttribute('data-tip', label);
-  /** @type {HTMLElement} */ (chip.querySelector('.status-dot')).className = `status-dot status-${storageTone(store)}`;
-  /** @type {HTMLElement} */ (chip.querySelector('.status-name')).textContent =
-    store.status === 'error' ? 'Not saved' : store.folderName || (folderSupported ? 'Browser only' : 'This browser');
+  const settings = /** @type {HTMLElement} */ (el.querySelector('.settings-btn'));
+  const attention = storageNeedsAttention(store);
+  const label = attention ? `Settings: ${storageLabel(store)}` : 'Settings';
+  settings.setAttribute('aria-label', label);
+  settings.setAttribute('data-tip', label);
+  /** @type {HTMLElement} */ (settings.querySelector('.attention-dot')).className = `attention-dot${attention ? ` status-${storageTone(store)}` : ''}`;
   updateThemeButton(el);
 }
 

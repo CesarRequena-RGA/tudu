@@ -1,5 +1,6 @@
-// Settings: one dialog for everything occasional, in tabs. Fields & tags (where it opens),
-// Storage & backup (folder, Export/Import), AI assistant (MCP setup) and About (the signature).
+// Settings: one dialog for everything occasional, in tabs. Fields & tags (where it opens, unless
+// the data needs a folder: then Storage & backup), Storage & backup (folder, Export/Import),
+// AI assistant (MCP setup) and About (the signature).
 
 import { exportFile, folderSupported, importFile } from '../storage.js';
 import { fill, h, icon } from './dom.js';
@@ -40,7 +41,15 @@ export function openSettings(dialog, ctx, section = 'fields') {
 
 /** Redraws the Storage section when the saving status changes while it's on screen. */
 export function refreshSettings(dialog, ctx) {
-  if (!dialog.open || current !== 'storage') return;
+  if (!dialog.open) return;
+  // The tab's attention dot.
+  const tab = dialog.querySelector('#settings-tab-storage');
+  const dot = tab?.querySelector('.attention-dot');
+  if (tab && storageNeedsAttention(ctx.store) !== Boolean(dot)) {
+    if (dot) dot.remove();
+    else tab.append(h('span', { class: `attention-dot status-${storageTone(ctx.store)}`, 'aria-hidden': 'true' }));
+  }
+  if (current !== 'storage') return;
   const panel = /** @type {HTMLElement | null} */ (dialog.querySelector('.settings-panel'));
   if (panel && !panel.contains(document.activeElement)) renderPanel(panel, ctx);
 }
@@ -83,6 +92,8 @@ function build(dialog, ctx) {
           onclick: () => select(s.id),
         },
         s.label,
+        // The same dot as on the Settings button: the data needs a folder.
+        s.id === 'storage' && storageNeedsAttention(ctx.store) && h('span', { class: `attention-dot status-${storageTone(ctx.store)}`, 'aria-hidden': 'true' }),
       ),
     ),
   );
@@ -133,6 +144,11 @@ export function storageTone(store) {
   if (store.status === 'error') return 'error';
   if (store.status === 'local' && !folderSupported) return 'ok';
   return 'warn';
+}
+
+/** True when the data isn't safely in a folder and the user can do something about it. */
+export function storageNeedsAttention(store) {
+  return storageTone(store) !== 'ok';
 }
 
 /** One hidden file picker for Import, kept outside the dialog so redrawing it can't remove it. */

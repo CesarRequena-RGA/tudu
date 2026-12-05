@@ -311,13 +311,7 @@ textarea:focus {
   right: 0;
   transform: none;
 }
-/* Where data is saved, at a glance: green saved, amber only in the browser / needs access, red error. */
-.status-dot {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-}
+/* Storage tones: green saved, amber only in the browser / needs access, red error. */
 .status-ok {
   background: var(--success);
 }
@@ -328,7 +322,7 @@ textarea:focus {
   background: var(--danger);
 }
 
-/* Status chip, light/dark and Settings, at the right of the top bar. */
+/* Light/dark and Settings, at the right of the top bar. */
 .appbar-actions {
   display: flex;
   align-items: center;
@@ -339,28 +333,31 @@ textarea:focus {
   height: 36px;
   border-radius: var(--control-r);
 }
-.status-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  max-width: 180px;
-  height: 32px;
-  margin-right: 4px;
-  padding: 0 12px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: none;
-  color: var(--text-muted);
-  font-size: 13px;
+/* Settings' attention dot: the data is only in this browser (amber) or not saved (red). */
+.settings-btn {
+  position: relative;
 }
-.status-chip:hover {
-  background: var(--bg-hover);
-  color: var(--text);
+.attention-dot {
+  display: none;
 }
-.status-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.attention-dot[class*='status-'] {
+  display: block;
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--bg);
+  border-radius: 50%;
+}
+.settings-tab .attention-dot[class*='status-'] {
+  position: static;
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-left: 6px;
+  border: 0;
+  vertical-align: 1px;
 }
 .brand {
   border: 0;
@@ -2556,18 +2553,6 @@ dialog::backdrop {
   }
   #appbar-actions {
     margin-left: auto;
-  }
-  /* The status chip is just its dot on a phone (its name stays for screen readers). */
-  .status-chip {
-    padding: 0 11px;
-    margin-right: 0;
-  }
-  .status-name {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
   }
   /* No keyboard shortcut hints on a phone. */
   .search kbd,

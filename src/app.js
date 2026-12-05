@@ -5,11 +5,10 @@ import { addView, defaultViewConfig, normalizeViewConfig, updateView } from './m
 import { viewsOf } from './query.js';
 import { createStore } from './store.js';
 import { fill } from './ui/dom.js';
-import { openFieldsDialog } from './ui/fields-dialog.js';
 import { setupDrag } from './ui/drag.js';
 import { setupQuickAdd } from './ui/quick-add.js';
 import { renderAppbarActions, renderBanner, renderSideSwitch, renderViewTitle } from './ui/appbar.js';
-import { openMcpDialog } from './ui/mcp-dialog.js';
+import { openSettings, refreshSettings } from './ui/settings-dialog.js';
 import { openTaskPanel, refreshTaskPanel } from './ui/task-panel.js';
 import { renderTasks } from './ui/task-list.js';
 import { createNote, renderNotes } from './ui/note-list.js';
@@ -137,12 +136,9 @@ const ctx = {
     return id;
   },
 
-  openFields() {
-    openFieldsDialog($('fields-dialog'), ctx);
-  },
-
-  openMcp() {
-    openMcpDialog(/** @type {HTMLDialogElement} */ ($('mcp-dialog')), ctx);
+  /** Settings, on Fields & tags unless another section is asked for. @param {import('./ui/settings-dialog.js').Section} [section] */
+  openSettings(section) {
+    openSettings(/** @type {HTMLDialogElement} */ ($('settings-dialog')), ctx, section);
   },
 
   /** "Show completed tasks" belongs to the Tasks side, and can be changed from either side. */
@@ -256,6 +252,9 @@ setupQuickAdd(/** @type {HTMLFormElement} */ ($('quick-add')), /** @type {HTMLIn
 
 setupDrag($('tasks'), ctx);
 
+// The logo opens Settings › About (who made TuDú, links, keyboard shortcuts).
+$('brand').addEventListener('click', () => ctx.openSettings('about'));
+
 // ---- Search ----------------------------------------------------------------
 
 const search = /** @type {HTMLInputElement} */ ($('search'));
@@ -301,6 +300,7 @@ store.subscribe((reason, detail) => {
   if (reason === 'status') {
     renderAppbarActions($('appbar-actions'), ctx);
     renderBanner($('banner'), ctx);
+    refreshSettings($('settings-dialog'), ctx);
     return;
   }
   if (reason === 'conflict') {

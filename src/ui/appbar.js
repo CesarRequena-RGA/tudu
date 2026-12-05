@@ -1,11 +1,11 @@
-// The top bar and the view title: Tasks | Notes switch, the views menu ("All tasks ▾"), Fields &
-// tags, the light/dark switch, the ☰ menu (Show completed, where data is saved, backup, connecting
-// an AI assistant) and the folder banner.
+// The top bar and the view title: Tasks | Notes switch, the views menu ("All tasks ▾"), the saving
+// status chip, the light/dark switch, Settings, and the folder banner.
 
 import { removeView } from '../model.js';
 import { countTasks, viewsOf } from '../query.js';
-import { exportFile, folderSupported, importFile } from '../storage.js';
+import { folderSupported } from '../storage.js';
 import { fill, h, icon } from './dom.js';
+import { storageLabel, storageTone } from './settings-dialog.js';
 import { closePopover, menuButtonAttrs, openPopover } from './popover.js';
 import { effectiveTheme, onThemeChange, toggleTheme } from './theme.js';
 
@@ -108,57 +108,10 @@ function openViews(anchor, ctx) {
   /** @type {HTMLElement | null} */ (document.querySelector('#popover .nav-link[aria-current="page"]'))?.focus();
 }
 
-// ---- Top bar actions: Fields & tags, theme, menu ----------------------------------
-
-/** Where the data is saved, in a few words (the menu button's name and tooltip). */
-function storageLabel(store) {
-  return {
-    local: folderSupported ? 'Saved in this browser only' : 'Saved in this browser',
-    connected: `Saved to “${store.folderName}”`,
-    saving: 'Saving…',
-    'needs-permission': `“${store.folderName}” needs access`,
-    error: `Not saved: ${store.errorMessage}`,
-  }[store.status];
-}
-
-/** ok: saved to the folder · warn: only in the browser, or the folder needs a click · error. */
-function storageTone(store) {
-  if (store.status === 'connected' || store.status === 'saving') return 'ok';
-  if (store.status === 'error') return 'error';
-  if (store.status === 'local' && !folderSupported) return 'ok';
-  return 'warn';
-}
-
-/** One hidden file picker for Import, outside the menu so closing the menu can't remove it. */
-let importInput = /** @type {HTMLInputElement | null} */ (null);
-function importPicker(ctx) {
-  if (importInput) return importInput;
-  importInput = /** @type {HTMLInputElement} */ (
-    h('input', {
-      type: 'file',
-      accept: 'application/json,.json',
-      hidden: true,
-      onchange: async (event) => {
-        const input = /** @type {HTMLInputElement} */ (event.target);
-        const file = input.files?.[0];
-        input.value = '';
-        if (!file) return;
-        if (!confirm('Replace all current tasks (and notes, if the file has them) with the imported file?')) return;
-        try {
-          ctx.store.replace(await importFile(file));
-          ctx.toast('Imported');
-        } catch {
-          ctx.toast('That file could not be read');
-        }
-      },
-    })
-  );
-  document.body.append(importInput);
-  return importInput;
-}
+// ---- Top bar actions: status, theme, Settings ---------------------------------------
 
 /**
- * Fields & tags, the light/dark switch and the ☰ menu (a dot on it shows where data is saved).
+ * The saving status chip (opens Settings › Storage), the light/dark switch and Settings.
  * Built once, then updated in place so keyboard focus stays put while saving flips the status.
  * @param {HTMLElement} el
  */
@@ -168,29 +121,27 @@ export function renderAppbarActions(el, ctx) {
     fill(el,
       h(
         'button',
-        { type: 'button', class: 'icon-btn appbar-btn', 'aria-label': 'Fields & tags', 'data-tip': 'Fields & tags', onclick: () => ctx.openFields() },
-        icon('tag', 19),
+        { type: 'button', class: 'status-chip', onclick: () => ctx.openSettings('storage') },
+        h('span', { class: 'status-dot', 'aria-hidden': 'true' }),
+        h('span', { class: 'status-name' }),
       ),
       h('button', { type: 'button', class: 'icon-btn appbar-btn theme-btn', onclick: () => toggleTheme() }),
       h(
         'button',
-        {
-          type: 'button',
-          class: 'icon-btn appbar-btn app-menu-btn',
-          ...menuButtonAttrs('app-menu'),
-          onclick: (event) => openAppMenu(event.currentTarget, ctx),
-        },
-        icon('menu', 20),
-        h('span', { class: 'status-dot', 'aria-hidden': 'true' }),
+        { type: 'button', class: 'icon-btn appbar-btn', 'aria-label': 'Settings', 'data-tip': 'Settings', onclick: () => ctx.openSettings() },
+        icon('settings', 19),
       ),
     );
     // Follow the system's light/dark changes while no theme is forced.
     onThemeChange(() => updateThemeButton(el));
   }
-  const menu = /** @type {HTMLElement} */ (el.querySelector('.app-menu-btn'));
-  menu.setAttribute('aria-label', `Menu. ${storageLabel(store)}`);
-  menu.setAttribute('data-tip', storageLabel(store));
-  /** @type {HTMLElement} */ (menu.querySelector('.status-dot')).className = `status-dot status-${storageTone(store)}`;
+  const chip = /** @type {HTMLElement} */ (el.querySelector('.status-chip'));
+  const label = storageLabel(store);
+  chip.setAttribute('aria-label', `${label}. Storage settings`);
+  chip.setAttribute('data-tip', label);
+  /** @type {HTMLElement} */ (chip.querySelector('.status-dot')).className = `status-dot status-${storageTone(store)}`;
+  /** @type {HTMLElement} */ (chip.querySelector('.status-name')).textContent =
+    store.status === 'error' ? 'Not saved' : store.folderName || (folderSupported ? 'Browser only' : 'This browser');
   updateThemeButton(el);
 }
 
@@ -203,93 +154,6 @@ function updateThemeButton(el) {
   button.setAttribute('aria-label', label);
   button.setAttribute('data-tip', label);
   fill(button, icon(dark ? 'sun' : 'moon', 19));
-}
-
-/** The ☰ menu: Show completed, where data is saved, backup, and connecting an AI assistant (MCP). */
-function openAppMenu(anchor, ctx) {
-  const { store } = ctx;
-  const item = (iconName, label, onClick) =>
-    h('li', { role: 'none' }, h('button', { type: 'button', role: 'menuitem', onclick: onClick }, icon(iconName, 18), h('span', null, label)));
-  const close = (fn) => () => {
-    closePopover();
-    fn();
-  };
-
-  openPopover(
-    anchor,
-    'app-menu',
-    [
-      h(
-        'div',
-        { class: 'app-menu' },
-        // Applies to tasks; listed on the Notes side too, so the menu is always the same.
-        h(
-          'label',
-          { class: 'switch menu-switch' },
-          h('input', { type: 'checkbox', role: 'switch', checked: ctx.showCompleted(), onchange: (e) => ctx.setShowCompleted(e.target.checked) }),
-          h('span', { class: 'switch-track', 'aria-hidden': 'true' }),
-          h('span', null, 'Show completed tasks'),
-        ),
-        h('div', { class: 'menu-sep', role: 'separator' }),
-        storageRow(ctx),
-        h(
-          'div',
-          { class: 'menu-row backup-row', role: 'group', 'aria-label': 'Backup' },
-          h('button', { type: 'button', class: 'menu-chip', onclick: close(() => exportFile(store.exportData())) }, icon('download', 16), 'Export'),
-          h('button', { type: 'button', class: 'menu-chip', onclick: close(() => importPicker(ctx).click()) }, icon('upload', 16), 'Import…'),
-        ),
-        h('div', { class: 'menu-sep', role: 'separator' }),
-        h('ul', { class: 'menu', role: 'menu', 'aria-label': 'Connections' }, item('sparkle', 'Connect an AI assistant (MCP)…', close(() => ctx.openMcp()))),
-        signature(),
-      ),
-    ],
-    'right',
-  );
-  /** @type {HTMLElement | null} */ (document.querySelector('#popover input[role="switch"]'))?.focus();
-}
-
-// The author's signature at the foot of the ☰ menu.
-const REPO_URL = 'https://github.com/CesarRequena-RGA/tudu';
-const AUTHOR = 'Cesar Requena';
-const AUTHOR_URL = 'https://www.linkedin.com/in/cesar-requena-dalessio/';
-
-function signature() {
-  const link = (href, text) => h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, text);
-  return h(
-    'footer',
-    { class: 'menu-footer' },
-    'TuDú is an ',
-    link(REPO_URL, 'open source'),
-    ', local tool made by ',
-    AUTHOR_URL ? link(AUTHOR_URL, AUTHOR) : AUTHOR,
-    '.',
-  );
-}
-
-/** One line: the folder (or this browser), its state, and the one thing to do about it. */
-function storageRow(ctx) {
-  const { store } = ctx;
-  const name = store.folderName ? `“${store.folderName}”` : 'This browser';
-  const detail = {
-    connected: 'Saved',
-    saving: 'Saving…',
-    'needs-permission': 'Needs one click to keep saving',
-    error: 'Not saved',
-    local: folderSupported ? 'Only here: choose a folder to keep them safe' : 'Use Export for backups',
-  }[store.status];
-  const act = (label, fn) =>
-    h('button', { type: 'button', class: 'link-btn', onclick: () => { closePopover(); fn(); } }, label);
-  const action =
-    store.status === 'needs-permission'
-      ? act('Reconnect', () => store.reconnect())
-      : folderSupported && act(store.folderName ? 'Change' : 'Choose', () => store.chooseFolder());
-  return h(
-    'div',
-    { class: `menu-row storage-row storage-${storageTone(store)}` },
-    icon(store.status === 'connected' || store.status === 'saving' ? 'check' : 'folder', 18),
-    h('div', { class: 'storage-text' }, h('span', { class: 'storage-name' }, name), h('span', { class: 'storage-detail' }, detail)),
-    action,
-  );
 }
 
 // ---- Banner -----------------------------------------------------------------
@@ -321,7 +185,7 @@ export function renderBanner(el, ctx) {
     const dismiss = () => {
       dismissForGood(FOLDER_TIP);
       el.replaceChildren();
-      ctx.toast(folderSupported ? 'You can choose a folder anytime from the ☰ menu.' : 'Use Export in the ☰ menu to back up your tasks.');
+      ctx.toast(folderSupported ? 'You can choose a folder anytime in Settings.' : 'Use Export in Settings to back up your tasks.');
     };
     return fill(el,
       h(
@@ -329,7 +193,7 @@ export function renderBanner(el, ctx) {
         { class: 'banner' },
         folderSupported
           ? h('p', null, h('strong', null, 'Keep your tasks and notes safe. '), 'Pick a folder on your Mac (e.g. Documents/Todos): tasks save there as todos.json, notes as Markdown files in notes/.')
-          : h('p', null, 'This browser can’t save to a folder. Tasks and notes are kept in the browser; use ', h('strong', null, 'Export'), ' in the ☰ menu for backups, or open the app in Chrome, Edge, Arc or Brave.'),
+          : h('p', null, 'This browser can’t save to a folder. Tasks and notes are kept in the browser; use ', h('strong', null, 'Export'), ' in Settings for backups, or open the app in Chrome, Edge, Arc or Brave.'),
         h(
           'div',
           { class: 'banner-actions' },

@@ -223,7 +223,7 @@ function openFilters(anchor, ctx) {
 
     fill(body,
       h('div', { class: 'seg filter-mode', role: 'group', 'aria-label': `${field.name} filter mode` }, modeButton(false, 'Show only'), modeButton(true, 'Hide')),
-      choices.length === 1 && field.type === 'select' && h('p', { class: 'muted small popover-note' }, 'No values yet. Add them from a task or in Fields & tags.'),
+      choices.length === 1 && field.type === 'select' && h('p', { class: 'muted small popover-note' }, 'No values yet. Add them from a task or in Settings › Fields & tags.'),
       h(
         'ul',
         { class: 'check-list', 'aria-label': field.name },
@@ -252,6 +252,15 @@ function openFilters(anchor, ctx) {
       'div',
       { class: 'filters-menu' },
       h('div', { class: 'filters-head' }, h('p', { class: 'popover-title' }, 'Filters'), clear),
+      // Completed tasks are hidden by default: showing them is a filter too (Tasks only; "Clear all" leaves it).
+      ctx.ui.side === 'tasks' &&
+        h(
+          'label',
+          { class: 'switch menu-switch filters-completed' },
+          h('input', { type: 'checkbox', role: 'switch', checked: ctx.showCompleted(), onchange: (e) => ctx.setShowCompleted(e.target.checked) }),
+          h('span', { class: 'switch-track', 'aria-hidden': 'true' }),
+          h('span', null, 'Show completed tasks'),
+        ),
       fields.length ? sections : h('p', { class: 'muted small popover-note' }, 'No fields to filter by yet.'),
     ),
   ]);

@@ -7,18 +7,21 @@ Status: implemented on feat/lean-ui · 2026-12-05
 Less chrome around the tasks, with **no feature lost**. Chosen from the design exploration
 (proposals C and D, with A's one-line rows):
 
-- **No sidebar.** A slim top bar holds the logo, the Tasks | Notes switch, search, Fields & tags,
-  a sun/moon theme switch and a ☰ menu. Views are picked from the title ("All tasks ▾").
+- **No sidebar, no menu.** A slim top bar holds the logo (opens About), the Tasks | Notes switch,
+  search, a saving-status chip, a sun/moon theme switch and Settings. Views are picked from the
+  title ("All tasks ▾"). Everything occasional lives in **Settings**, in tabs: Fields & tags (where it
+  opens), Storage & backup, AI assistant, About.
 - **One-line tasks** in the list: title, then the first line of the description (muted), then the
   fields on the right. They wrap under the title only when the window is narrow.
 - **Task panel as a card:** the round checkbox completes, fields are chips under the title, "+"
   adds a field the task doesn't have yet.
 - **New: theme switch** (sun/moon button). It follows the system until clicked; switching back to
   the system's own theme follows the system again. Remembered in this browser.
-- **New: Connect an AI assistant (MCP)** in the ☰ menu: builds the setup for the local MCP server
+- **New: Settings › AI assistant (MCP)**: builds the setup for the local MCP server
   (see `docs/specs/mcp.md`) from two paths typed once, ready to copy: a JSON `mcpServers` entry
   (most MCP apps) or the `claude mcp add` command (Claude Code).
-- **New: signature** at the foot of the ☰ menu (open source, local, author with link).
+- **New: Settings › About**: what TuDú is, the signature (open source, local, author with link to
+  LinkedIn) and the keyboard shortcuts.
 
 ## Where everything goes
 
@@ -29,9 +32,9 @@ Every item below must still work after the change (acceptance criteria).
 | Sidebar: Tasks \| Notes switch with counts | Top bar, same counts |
 | Sidebar: All tasks / All notes, with count | Title menu ("All tasks ▾"), with counts |
 | Sidebar: My views (select, count, delete with confirm, empty hint) | Title menu: same rows, delete button per view, same hint when empty |
-| Sidebar: Show completed tasks (Tasks only) | ☰ menu, switch, shown on both sides (it always applies to tasks) |
-| Sidebar: Fields & tags | Top bar button (tag icon) |
-| Sidebar: storage status, Choose/Change folder, Export, Import | ☰ menu: one row (folder, state, Change/Choose/Reconnect) and one row with Export and Import; a dot on ☰ shows the status at a glance (green saved, amber browser only / needs access, red error); banner unchanged |
+| Sidebar: Show completed tasks (Tasks only) | Filters menu, a switch at the top (Tasks side) |
+| Sidebar: Fields & tags | Settings (⚙ in the top bar), first tab |
+| Sidebar: storage status, Choose/Change folder, Export, Import | Status chip in the top bar (dot + folder name: green saved, amber browser only / needs access, red error) opens Settings › Storage & backup: folder, state, Choose/Change/Reconnect, Export, Import; banner unchanged |
 | Mobile: ☰ button opens the sidebar drawer | Not needed: the top bar works at phone width |
 | Header in a grey box | Plain header, same controls |
 | Search, `/` focuses, Esc clears | Top bar, same shortcuts |

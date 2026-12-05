@@ -1,4 +1,4 @@
-// "Fields & tags": a two-pane settings screen. Left: every field. Right: the selected field's
+// Settings › "Fields & tags": two panes. Left: every field. Right: the selected field's
 // name, type, "multiple values" setting and its values (color, name, task count, shortcut).
 // "+ New field" opens a short form in the right pane.
 
@@ -25,19 +25,12 @@ const typeLabel = (field) => (field.type === 'select' ? (field.multiple ? 'Multi
 let selected = '';
 const NEW = '__new__';
 
-/** @param {HTMLDialogElement} dialog */
-export function openFieldsDialog(dialog, ctx) {
-  build(dialog, ctx);
-  if (!dialog.open) {
-    dialog.showModal();
-    dialog.onclick = (event) => {
-      // (Block body on purpose: an on-handler that returns false would cancel every click inside.)
-      if (event.target === dialog) dialog.close();
-    };
-  }
+/** Draws the Fields & tags section into the settings dialog's panel. @param {HTMLElement} panel */
+export function renderFieldsPane(panel, ctx) {
+  build(panel, ctx);
 }
 
-function build(dialog, ctx) {
+function build(panel, ctx) {
   const { store } = ctx;
   const fields = store.data.fields;
   if (selected !== NEW && !fields.some((f) => f.id === selected)) selected = fields[0]?.id ?? NEW;
@@ -47,14 +40,14 @@ function build(dialog, ctx) {
     store.update(mutate);
     if (rebuild) {
       const focusId = document.activeElement?.id;
-      build(dialog, ctx);
+      build(panel, ctx);
       if (focusId) document.getElementById(focusId)?.focus();
     }
   };
   const select = (id) => {
     selected = id;
-    build(dialog, ctx);
-    /** @type {HTMLElement | null} */ (dialog.querySelector(id === NEW ? '#new-field-name' : '.fields-nav [aria-current="true"]'))?.focus();
+    build(panel, ctx);
+    /** @type {HTMLElement | null} */ (panel.querySelector(id === NEW ? '#new-field-name' : '.fields-nav [aria-current="true"]'))?.focus();
   };
 
   const nav = h(
@@ -86,13 +79,7 @@ function build(dialog, ctx) {
   );
 
   const field = fields.find((f) => f.id === selected);
-  fill(dialog,
-    h(
-      'header',
-      { class: 'fields-header' },
-      h('div', null, h('h2', { id: 'fields-dialog-title' }, 'Fields & tags'), h('p', { class: 'muted small' }, 'Describe tasks with fields. Pick-list values work as tags for filters and groups.')),
-      h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Close', onclick: () => dialog.close() }, icon('x')),
-    ),
+  fill(panel,
     h('div', { class: 'fields-body' }, nav, h('section', { class: 'fields-detail', 'aria-live': 'polite' }, field ? fieldDetail(field, edit, ctx) : newFieldForm(edit, select, ctx))),
   );
 }

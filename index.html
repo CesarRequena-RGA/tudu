@@ -17,7 +17,7 @@
   <body>
     <div class="app">
       <header class="appbar">
-        <span class="brand"><img src="icons/icon.svg" alt="" width="28" height="28" /><span class="brand-name">TuDú</span></span>
+        <button type="button" class="brand" id="brand" aria-label="About TuDú"><img src="icons/icon.svg" alt="" width="28" height="28" /><span class="brand-name" aria-hidden="true">TuDú</span></button>
         <div id="side-switch"></div>
         <div class="appbar-end">
           <label class="search">
@@ -65,8 +65,7 @@
 
     <dialog id="task-dialog" class="drawer" aria-labelledby="task-dialog-title"></dialog>
     <dialog id="note-dialog" class="drawer note-drawer" aria-labelledby="note-dialog-title"></dialog>
-    <dialog id="fields-dialog" class="modal" aria-labelledby="fields-dialog-title"></dialog>
-    <dialog id="mcp-dialog" class="modal" aria-labelledby="mcp-dialog-title"></dialog>
+    <dialog id="settings-dialog" class="modal" aria-labelledby="settings-dialog-title"></dialog>
     <div id="popover" class="popover" popover></div>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
     <div id="sr-status" class="visually-hidden" role="status" aria-live="assertive"></div>

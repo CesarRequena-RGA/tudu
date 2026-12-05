@@ -1,0 +1,241 @@
+// Settings: one dialog for everything occasional, in tabs. Fields & tags (where it opens),
+// Storage & backup (folder, Export/Import), AI assistant (MCP setup) and About (the signature).
+
+import { exportFile, folderSupported, importFile } from '../storage.js';
+import { fill, h, icon } from './dom.js';
+import { renderFieldsPane } from './settings-fields.js';
+import { renderMcpPane } from './settings-mcp.js';
+
+/** @typedef {'fields' | 'storage' | 'ai' | 'about'} Section */
+const SECTIONS = /** @type {const} */ ([
+  { id: 'fields', label: 'Fields & tags', about: 'Describe tasks with fields. Pick-list values work as tags for filters and groups.' },
+  { id: 'storage', label: 'Storage & backup', about: 'Where your tasks and notes are saved, and copies of them.' },
+  { id: 'ai', label: 'AI assistant', about: 'Let an AI app that supports MCP read and change your tasks and notes.' },
+  { id: 'about', label: 'About', about: '' },
+]);
+
+const REPO_URL = 'https://github.com/CesarRequena-RGA/tudu';
+const AUTHOR = 'Cesar Requena';
+const AUTHOR_URL = 'https://www.linkedin.com/in/cesar-requena-dalessio/';
+
+/** @type {Section} */
+let current = 'fields';
+
+/**
+ * Opens Settings on a section (Fields & tags unless another is asked for, e.g. Storage from the
+ * status chip). @param {HTMLDialogElement} dialog @param {Section} [section]
+ */
+export function openSettings(dialog, ctx, section = 'fields') {
+  current = section;
+  build(dialog, ctx);
+  if (!dialog.open) {
+    dialog.showModal();
+    dialog.onclick = (event) => {
+      // (Block body on purpose: an on-handler that returns false would cancel every click inside.)
+      if (event.target === dialog) dialog.close();
+    };
+  }
+  /** @type {HTMLElement | null} */ (dialog.querySelector('[role="tab"][aria-selected="true"]'))?.focus();
+}
+
+/** Redraws the Storage section when the saving status changes while it's on screen. */
+export function refreshSettings(dialog, ctx) {
+  if (!dialog.open || current !== 'storage') return;
+  const panel = /** @type {HTMLElement | null} */ (dialog.querySelector('.settings-panel'));
+  if (panel && !panel.contains(document.activeElement)) renderPanel(panel, ctx);
+}
+
+function build(dialog, ctx) {
+  const panel = h('div', { class: 'settings-panel', id: 'settings-panel', role: 'tabpanel', 'aria-labelledby': `settings-tab-${current}` });
+  const info = SECTIONS.find((s) => s.id === current);
+  const select = (/** @type {Section} */ id) => {
+    current = id;
+    build(dialog, ctx);
+    /** @type {HTMLElement | null} */ (dialog.querySelector('[role="tab"][aria-selected="true"]'))?.focus();
+  };
+
+  const tabs = h(
+    'div',
+    {
+      class: 'settings-tabs',
+      role: 'tablist',
+      'aria-label': 'Settings sections',
+      // Arrow keys move between tabs (the tab list is one stop for Tab).
+      onkeydown: (event) => {
+        const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+        if (!step) return;
+        event.preventDefault();
+        const i = SECTIONS.findIndex((s) => s.id === current);
+        select(SECTIONS[(i + step + SECTIONS.length) % SECTIONS.length].id);
+      },
+    },
+    SECTIONS.map((s) =>
+      h(
+        'button',
+        {
+          type: 'button',
+          role: 'tab',
+          id: `settings-tab-${s.id}`,
+          class: 'settings-tab',
+          'aria-selected': String(s.id === current),
+          'aria-controls': 'settings-panel',
+          tabindex: s.id === current ? '0' : '-1',
+          onclick: () => select(s.id),
+        },
+        s.label,
+      ),
+    ),
+  );
+
+  fill(dialog,
+    h(
+      'header',
+      { class: 'settings-header' },
+      h(
+        'div',
+        { class: 'settings-title-row' },
+        h('h2', { id: 'settings-dialog-title' }, 'Settings'),
+        h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Close', onclick: () => dialog.close() }, icon('x')),
+      ),
+      tabs,
+    ),
+    info?.about ? h('p', { class: 'settings-about muted small' }, info.about) : null,
+    panel,
+  );
+  renderPanel(panel, ctx);
+}
+
+/** @param {HTMLElement} panel */
+function renderPanel(panel, ctx) {
+  panel.className = `settings-panel settings-${current}`;
+  if (current === 'fields') return renderFieldsPane(panel, ctx);
+  if (current === 'ai') return renderMcpPane(panel, ctx);
+  if (current === 'storage') return renderStoragePane(panel, ctx);
+  renderAboutPane(panel);
+}
+
+// ---- Storage & backup -------------------------------------------------------------
+
+/** Where the data is saved, in a few words. */
+export function storageLabel(store) {
+  return {
+    local: folderSupported ? 'Saved in this browser only' : 'Saved in this browser',
+    connected: `Saved to “${store.folderName}”`,
+    saving: 'Saving…',
+    'needs-permission': `“${store.folderName}” needs access`,
+    error: `Not saved: ${store.errorMessage}`,
+  }[store.status];
+}
+
+/** ok: saved to the folder · warn: only in the browser, or the folder needs a click · error. */
+export function storageTone(store) {
+  if (store.status === 'connected' || store.status === 'saving') return 'ok';
+  if (store.status === 'error') return 'error';
+  if (store.status === 'local' && !folderSupported) return 'ok';
+  return 'warn';
+}
+
+/** One hidden file picker for Import, kept outside the dialog so redrawing it can't remove it. */
+let importInput = /** @type {HTMLInputElement | null} */ (null);
+function importPicker(ctx) {
+  if (importInput) return importInput;
+  importInput = /** @type {HTMLInputElement} */ (
+    h('input', {
+      type: 'file',
+      accept: 'application/json,.json',
+      hidden: true,
+      onchange: async (event) => {
+        const input = /** @type {HTMLInputElement} */ (event.target);
+        const file = input.files?.[0];
+        input.value = '';
+        if (!file) return;
+        if (!confirm('Replace all current tasks (and notes, if the file has them) with the imported file?')) return;
+        try {
+          ctx.store.replace(await importFile(file));
+          ctx.toast('Imported');
+        } catch {
+          ctx.toast('That file could not be read');
+        }
+      },
+    })
+  );
+  document.body.append(importInput);
+  return importInput;
+}
+
+/** @param {HTMLElement} panel */
+function renderStoragePane(panel, ctx) {
+  const { store } = ctx;
+  const detail = {
+    connected: 'Saved',
+    saving: 'Saving…',
+    'needs-permission': 'Needs one click to keep saving',
+    error: `Not saved: ${store.errorMessage}`,
+    local: folderSupported ? 'Only in this browser: choose a folder to keep them safe' : 'This browser can’t save to a folder',
+  }[store.status];
+  const action =
+    store.status === 'needs-permission'
+      ? h('button', { type: 'button', class: 'btn primary', onclick: () => store.reconnect() }, 'Reconnect')
+      : folderSupported &&
+        h('button', { type: 'button', class: `btn${store.folderName ? '' : ' primary'}`, onclick: () => store.chooseFolder() }, icon('folder', 16), store.folderName ? 'Change folder' : 'Choose folder');
+
+  fill(panel,
+    h(
+      'section',
+      { class: 'settings-section', 'aria-labelledby': 'storage-where' },
+      h('h3', { id: 'storage-where' }, 'Where they’re saved'),
+      h(
+        'div',
+        { class: `storage-card storage-${storageTone(store)}` },
+        icon(store.status === 'connected' || store.status === 'saving' ? 'check' : 'folder', 20),
+        h('div', { class: 'storage-text' }, h('span', { class: 'storage-name' }, store.folderName ? `“${store.folderName}”` : 'This browser'), h('span', { class: 'storage-detail' }, detail)),
+        action,
+      ),
+      h(
+        'p',
+        { class: 'muted small' },
+        folderSupported
+          ? 'Tasks are saved in the folder as todos.json and notes as Markdown files in notes/, so Time Machine and iCloud can back them up. A copy of your tasks also stays in this browser.'
+          : 'To save to a folder, open TuDú in Chrome, Edge, Arc or Brave. Here your tasks and notes stay in this browser: export them now and then.',
+      ),
+    ),
+    h(
+      'section',
+      { class: 'settings-section', 'aria-labelledby': 'storage-backup' },
+      h('h3', { id: 'storage-backup' }, 'Backup'),
+      h('p', { class: 'muted small' }, 'Export downloads everything as one file. Import replaces your current tasks (and notes, if the file has them) with one.'),
+      h(
+        'div',
+        { class: 'settings-actions' },
+        h('button', { type: 'button', class: 'btn', onclick: () => exportFile(store.exportData()) }, icon('download', 16), 'Export'),
+        h('button', { type: 'button', class: 'btn', onclick: () => importPicker(ctx).click() }, icon('upload', 16), 'Import…'),
+      ),
+    ),
+  );
+}
+
+// ---- About --------------------------------------------------------------------------
+
+/** @param {HTMLElement} panel */
+function renderAboutPane(panel) {
+  const link = (href, text) => h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, text);
+  fill(panel,
+    h(
+      'div',
+      { class: 'about' },
+      h('img', { src: 'icons/icon.svg', alt: '', width: 64, height: 64 }),
+      h('h3', null, 'TuDú'),
+      h('p', null, 'A simple to-do list with notes that saves to a folder on your computer. No account, no server, no tracking.'),
+      h('p', { class: 'signature' }, 'TuDú is an ', link(REPO_URL, 'open source'), ', local tool made by ', link(AUTHOR_URL, AUTHOR), '.'),
+      h(
+        'p',
+        { class: 'muted small' },
+        'Keyboard: ',
+        h('kbd', null, 'q'), ' add a task (', h('kbd', null, 'n'), ' a note) · ',
+        h('kbd', null, '/'), ' search · ',
+        h('kbd', null, 'Esc'), ' close · ',
+        h('kbd', null, '⌘Z'), ' undo',
+      ),
+    ),
+  );
+}

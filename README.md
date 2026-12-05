@@ -7,10 +7,10 @@ A simple, friendly to-do app that runs in your browser and saves your tasks and 
 - Pick-list values act as colored tags you add as you go. Any pick-list (except Importance) can allow **multiple values**, e.g. a task in two projects
 - Filters (show only or hide values), search, grouping by any field, each group with its own “+ Add task”
 - New tasks go to the top; drag and drop to reorder (live gap, auto-scroll, Esc to cancel) or use the ⋮⋮ handle with arrow keys
-- **Shortcuts:** give any pick-list value an emoji or short text in Fields & tags (e.g. 🚩 or “P1” for Importance › High); search or browse every Unicode emoji there, or press ⌃⌘Space for the Mac emoji picker and it becomes a one-click toggle on every task. None are set by default
+- **Shortcuts:** give any pick-list value an emoji or short text in Settings › Fields & tags (e.g. 🚩 or “P1” for Importance › High); search or browse every Unicode emoji there, or press ⌃⌘Space for the Mac emoji picker and it becomes a one-click toggle on every task. None are set by default
 - **List** and **Board** layouts with fixed-width columns. Dragging a card between columns changes its value
 - **All tasks** plus your own saved views, picked from the title (“All tasks ▾”). When you change filters, grouping or layout, “Unsaved changes” appears next to the title with Save / Reset
-- Completed tasks disappear (with Undo). Turn on **Show completed tasks** in the ☰ menu to see them
+- Completed tasks disappear (with Undo). Turn on **Show completed tasks** in the Filters menu to see them
 - **Notes** next to tasks (Tasks | Notes switch in the top bar), with the same fields and tags, formatting, pasted screenshots, and checklist items you can turn into tasks. Each note is a Markdown file other apps can open ([details](#notes))
 - Light and dark mode (follows the system; the sun/moon button switches), keyboard shortcuts, works offline, installable as an app
 
@@ -20,7 +20,7 @@ Open the published app in **Chrome, Edge, Arc or Brave** and click **Choose fold
 
 - **Install as an app:** in Chrome, click the install icon in the address bar (or ⋮ → *Cast, save and share* → *Install page as app*). It gets its own window and Dock icon.
 - **After a browser restart** Chrome may ask you to click **Reconnect** once. Choose *Allow on every visit* to skip this.
-- **Safari / Firefox** can't save to a folder. Tasks stay in the browser; use **Export / Import** in the ☰ menu for backups.
+- **Safari / Firefox** can't save to a folder. Tasks stay in the browser; use **Export / Import** in Settings › Storage & backup for backups.
 
 ### Quick add
 
@@ -76,7 +76,7 @@ Run it from this repository's folder (`$PWD`), or write the full path to `mcp/se
 { "mcpServers": { "tudu": { "command": "node", "args": ["/Users/you/tudu/mcp/server.js"], "env": { "TUDU_DIR": "/Users/you/Documents/Todos" } } } }
 ```
 
-In TuDú, **☰ → Connect an AI assistant (MCP)** builds either one with your paths, ready to copy. Then ask Claude things like "what's overdue?", "find my notes about the ClientX budget", "add a task to call Ana on Friday #ClientX", or use the prompts `/mcp__tudu__suggest_tags` (fill in missing projects or owners) and `/mcp__tudu__capture` (turn an email or meeting from another connector into tasks or a note).
+In TuDú, **Settings › AI assistant** builds either one with your paths, ready to copy. Then ask Claude things like "what's overdue?", "find my notes about the ClientX budget", "add a task to call Ana on Friday #ClientX", or use the prompts `/mcp__tudu__suggest_tags` (fill in missing projects or owners) and `/mcp__tudu__capture` (turn an email or meeting from another connector into tasks or a note).
 
 | Tools | What they do |
 |---|---|
@@ -177,7 +177,7 @@ src/
   storage.js          Folder (File System Access API), localStorage, IndexedDB, export/import
   store.js            State, change notifications, debounced saving; notes saved file by file; reloads and conflict backups when other apps change the files
   app.js              Wiring, keyboard shortcuts
-  ui/                 Rendering (drag.js: pointer-based drag to reorder): top bar and menus (appbar.js), theme, toolbar/filters, quick add, task list/board, task panel, note list, note panel, fields dialog
+  ui/                 Rendering (drag.js: pointer-based drag to reorder): top bar (appbar.js), theme, settings (settings-*.js: fields & tags, storage, AI assistant, about), toolbar/filters, quick add, task list/board, task panel, note list, note panel
 mcp/                  Local MCP server (Node, no dependencies), not part of the website
   server.js           MCP over stdio (JSON-RPC), confirmation dialog, apply
   tools.js            Tool and prompt definitions, server instructions

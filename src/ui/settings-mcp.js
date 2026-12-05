@@ -1,4 +1,4 @@
-// "Connect an AI assistant (MCP)": how to register TuDú's local MCP server (mcp/server.js) with any
+// Settings › "AI assistant (MCP)": how to register TuDú's local MCP server (mcp/server.js) with any
 // MCP app, as a JSON "mcpServers" entry or Claude Code's `claude mcp add` command. The browser can't
 // see full paths, so the two folders are typed once (remembered in this browser).
 
@@ -45,8 +45,8 @@ const FORMATS = {
   claude: { label: 'Claude Code', step: 'Run this once in Terminal, then restart Claude Code:' },
 };
 
-/** @param {HTMLDialogElement} dialog */
-export function openMcpDialog(dialog, ctx) {
+/** Draws Settings › AI assistant into the settings dialog's panel. @param {HTMLElement} panel */
+export function renderMcpPane(panel, ctx) {
   const { store } = ctx;
   const saved = loadPaths();
   let format = /** @type {keyof typeof FORMATS} */ (saved.format === 'claude' ? 'claude' : 'json');
@@ -91,13 +91,7 @@ export function openMcpDialog(dialog, ctx) {
   codeInput.addEventListener('input', update);
   update();
 
-  fill(dialog,
-    h(
-      'header',
-      { class: 'panel-header' },
-      h('h2', { id: 'mcp-dialog-title' }, 'Connect an AI assistant (MCP)'),
-      h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Close', onclick: () => dialog.close() }, icon('x')),
-    ),
+  fill(panel,
     h(
       'p',
       { class: 'mcp-intro' },
@@ -145,11 +139,4 @@ export function openMcpDialog(dialog, ctx) {
       'Then ask your assistant things like “what’s overdue?” or “add a task to call Ana on Friday #ClientX”. Changes show up here when you come back to TuDú. Writing needs an app that can show a confirmation dialog (MCP elicitation). Details, tools and how to restore a backup: README → “Using TuDú from an AI assistant”.',
     ),
   );
-  if (!dialog.open) {
-    dialog.showModal();
-    dialog.onclick = (event) => {
-      if (event.target === dialog) dialog.close();
-    };
-  }
-  folderInput.focus();
 }

@@ -13,7 +13,7 @@ import { matchesSearch } from './search.js';
 /** Marker for "this field has no value" in filters and group keys. */
 export const NONE = '__none__';
 
-/** Views that always exist in the sidebar. */
+/** Views that always exist (first in the views menu). */
 export const BUILTIN_VIEWS = [{ id: 'all', name: 'All tasks', icon: 'inbox', config: defaultViewConfig() }];
 export const BUILTIN_NOTE_VIEWS = [{ id: 'all-notes', name: 'All notes', icon: 'note', config: defaultViewConfig() }];
 

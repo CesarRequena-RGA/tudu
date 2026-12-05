@@ -12,41 +12,48 @@
     <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
     <link rel="stylesheet" href="styles.css" />
+    <script src="src/theme-boot.js"></script>
   </head>
   <body>
     <div class="app">
-      <aside id="sidebar" class="sidebar" aria-label="Views"></aside>
-      <div class="scrim" id="scrim" hidden></div>
+      <header class="appbar">
+        <span class="brand"><img src="icons/icon.svg" alt="" width="28" height="28" /><span class="brand-name">TuDú</span></span>
+        <div id="side-switch"></div>
+        <div class="appbar-end">
+          <label class="search">
+            <svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4" /></svg>
+            <span class="visually-hidden" id="search-label">Search tasks</span>
+            <input id="search" type="search" placeholder="Search" autocomplete="off" aria-labelledby="search-label" />
+            <kbd aria-hidden="true">/</kbd>
+          </label>
+          <div id="appbar-actions" class="appbar-actions"></div>
+        </div>
+      </header>
 
       <main class="main">
         <div class="main-top" id="main-top">
         <section class="view-header" aria-label="View options">
-        <header class="topbar">
-          <button type="button" class="icon-btn menu-btn" id="menu-btn" aria-label="Open menu" aria-controls="sidebar" aria-expanded="false"></button>
           <div class="title-row">
-            <h1 id="view-title" tabindex="-1">All tasks</h1>
+            <h1 id="view-title" tabindex="-1"></h1>
             <div id="view-actions" class="view-actions" aria-live="polite"></div>
           </div>
           <div class="display-controls">
-            <label class="search">
-              <svg class="icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4" /></svg>
-              <span class="visually-hidden">Search tasks</span>
-              <input id="search" type="search" placeholder="Search" autocomplete="off" />
-              <kbd aria-hidden="true">/</kbd>
-            </label>
             <div id="filters" class="filters"></div>
             <div id="group-control"></div>
             <div id="layout-switch"></div>
           </div>
-        </header>
         </section>
 
         <div id="banner"></div>
 
         <form id="quick-add" class="quick-add" autocomplete="off">
           <label for="quick-add-input" class="visually-hidden" id="quick-add-label">Add a task</label>
-          <div class="quick-add-field"><input id="quick-add-input" placeholder="Add a task…  ( q )" /></div>
-          <button type="submit" class="btn primary" id="quick-add-submit">Add</button>
+          <div class="quick-add-field">
+            <svg class="icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+            <input id="quick-add-input" placeholder="Add a task" aria-describedby="quick-add-hint" />
+            <kbd aria-hidden="true" id="quick-add-key">q</kbd>
+            <button type="submit" class="btn btn-sm primary" id="quick-add-submit">Add</button>
+          </div>
           <p class="hint" id="quick-add-hint">Shortcuts: <code>#project</code> <code>@owner</code> <code>!high</code> <code>^friday</code> · suggestions appear as you type (↑↓, Enter)</p>
           <p class="hint" id="quick-add-hint-notes" hidden>Click to start writing (or press <code>n</code>).</p>
         </form>
@@ -59,6 +66,7 @@
     <dialog id="task-dialog" class="drawer" aria-labelledby="task-dialog-title"></dialog>
     <dialog id="note-dialog" class="drawer note-drawer" aria-labelledby="note-dialog-title"></dialog>
     <dialog id="fields-dialog" class="modal" aria-labelledby="fields-dialog-title"></dialog>
+    <dialog id="mcp-dialog" class="modal" aria-labelledby="mcp-dialog-title"></dialog>
     <div id="popover" class="popover" popover></div>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
     <div id="sr-status" class="visually-hidden" role="status" aria-live="assertive"></div>

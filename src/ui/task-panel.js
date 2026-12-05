@@ -1,8 +1,11 @@
 // The task detail drawer: title, description, fields and subtasks.
 
-import { addComment, addSubtask, ensureOption, getTask, removeComment, removeSubtask, removeTask, setDone, setValue, toggleValue, valuesOf } from '../model.js';
+import { addComment, addSubtask, ensureOption, getField, getTask, removeComment, removeSubtask, removeTask, setDone, setValue, toggleValue, valuesOf } from '../model.js';
+import { formatDate } from '../dates.js';
 import { findLinks, shortUrl } from '../links.js';
 import { fill, h, icon, linkText } from './dom.js';
+import { closePopover, menuButtonAttrs, openPopover } from './popover.js';
+import { fieldTag } from './task-list.js';
 
 const NEW_OPTION = '__new__';
 /** True while the panel itself is saving, so it doesn't rebuild under the user's cursor. */
@@ -35,6 +38,8 @@ function build(dialog, ctx) {
   const { store } = ctx;
   const task = getTask(store.data, dialog.dataset.taskId ?? '');
   if (!task) return;
+  // A field menu lives inside the dialog while it's open: put it away before the contents go.
+  if (document.getElementById('popover')?.closest('dialog') === dialog) closePopover();
 
   /** Saves a change. Pass rebuild=true when the panel layout must change. */
   const edit = (mutate, rebuild = false) => {
@@ -49,15 +54,53 @@ function build(dialog, ctx) {
   // A text box can't hold links, so the addresses in the description are listed under it.
   const descLinks = h('div', { class: 'panel-links' }, descriptionLinks(task.description));
 
+  const importance = getField(store.data, 'importance')?.options.find((o) => o.id === task.values.importance);
+  const chips = h('section', { class: 'panel-chips', 'aria-label': 'Fields' });
+  /** Redraws the chips after a change from their menus, then puts focus on the field's chip. */
+  const refreshChips = (/** @type {string} */ focusField = '') => {
+    fill(chips, fieldChips(task, edit, ctx, refreshChips));
+    // The checkbox shows the importance color.
+    const color = getField(store.data, 'importance')?.options.find((o) => o.id === task.values.importance)?.color;
+    /** @type {HTMLElement | null} */ (dialog.querySelector('.panel-check'))?.style.setProperty('--accent', color ?? null);
+    if (!focusField) return;
+    const chip = chips.querySelector(`[data-field="${CSS.escape(focusField)}"]`) ?? chips.querySelector('.add-field-btn');
+    /** @type {HTMLElement | null} */ (chip)?.focus();
+  };
+  refreshChips();
+
   fill(dialog,
+    h('h2', { id: 'task-dialog-title', class: 'visually-hidden' }, 'Task details'),
     h(
       'header',
       { class: 'panel-header' },
       h(
         'button',
-        { type: 'button', class: 'btn', onclick: () => edit(() => setDone(task, !task.done), true) },
-        icon('check', 16),
-        task.done ? 'Mark not done' : 'Complete',
+        {
+          type: 'button',
+          role: 'checkbox',
+          class: 'check panel-check',
+          'aria-checked': String(task.done),
+          'aria-label': `${task.done ? 'Mark not done' : 'Mark done'}: ${task.title}`,
+          style: importance?.color ? { '--accent': importance.color } : null,
+          onclick: () => edit(() => setDone(task, !task.done), true),
+        },
+        icon('check', 12),
+      ),
+      h('label', { class: 'visually-hidden', for: 'panel-title' }, 'Title'),
+      autoGrow(
+        h('textarea', {
+          id: 'panel-title',
+          class: 'panel-title',
+          rows: 1,
+          value: task.title,
+          placeholder: 'Task name',
+          oninput: (e) => edit(() => (task.title = e.target.value)),
+          onkeydown: (e) => {
+            if (e.key !== 'Enter' || e.isComposing) return;
+            e.preventDefault();
+            dialog.close();
+          },
+        }),
       ),
       h(
         'div',
@@ -79,43 +122,267 @@ function build(dialog, ctx) {
         h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Close', onclick: () => dialog.close() }, icon('x')),
       ),
     ),
-    h('h2', { id: 'task-dialog-title', class: 'visually-hidden' }, 'Task details'),
-    h('label', { class: 'visually-hidden', for: 'panel-title' }, 'Title'),
-    autoGrow(
-      h('textarea', {
-        id: 'panel-title',
-        class: 'panel-title',
-        rows: 1,
-        value: task.title,
-        placeholder: 'Task name',
-        oninput: (e) => edit(() => (task.title = e.target.value)),
-        onkeydown: (e) => {
-          if (e.key !== 'Enter' || e.isComposing) return;
-          e.preventDefault();
-          dialog.close();
-        },
-      }),
+    chips,
+    h(
+      'div',
+      { class: 'panel-body' },
+      h('label', { class: 'visually-hidden', for: 'panel-desc' }, 'Description'),
+      autoGrow(
+        h('textarea', {
+          id: 'panel-desc',
+          class: 'panel-desc',
+          rows: 2,
+          value: task.description,
+          placeholder: 'Add a description',
+          oninput: (e) => {
+            edit(() => (task.description = e.target.value));
+            fill(descLinks, descriptionLinks(e.target.value));
+          },
+        }),
+      ),
+      descLinks,
+      subtaskSection(task, edit),
     ),
-    h('label', { class: 'visually-hidden', for: 'panel-desc' }, 'Description'),
-    autoGrow(
-      h('textarea', {
-        id: 'panel-desc',
-        class: 'panel-desc',
-        rows: 2,
-        value: task.description,
-        placeholder: 'Description',
-        oninput: (e) => {
-          edit(() => (task.description = e.target.value));
-          fill(descLinks, descriptionLinks(e.target.value));
-        },
-      }),
-    ),
-    descLinks,
-    h('section', { class: 'panel-fields', 'aria-label': 'Fields' }, store.data.fields.map((field) => fieldRow(field, task, edit, ctx))),
-    subtaskSection(task, edit),
     commentSection(task, edit),
     h('p', { class: 'muted small panel-foot' }, `Created ${new Date(task.createdAt).toLocaleDateString()}`),
   );
+}
+
+// ---- Field chips ---------------------------------------------------------------
+
+/** Whether a task has a value for a field. */
+const hasValue = (task, field) => (field.type === 'select' ? valuesOf(task, field.id).length > 0 : Boolean(task.values[field.id]));
+
+/**
+ * The task's fields as chips under the title (one per value), each opening a menu with the same
+ * choices the form rows had; "+" lists the fields the task has no value for yet.
+ */
+function fieldChips(task, edit, ctx, refresh) {
+  const fields = ctx.store.data.fields;
+  const today = ctx.today();
+  const chips = fields.filter((field) => hasValue(task, field)).flatMap((field) => {
+    const values = field.type === 'select' ? valuesOf(task, field.id) : [/** @type {string} */ (task.values[field.id])];
+    return values.map((value, i) => {
+      const tag = fieldTag(field, value, today);
+      if (!tag) return null;
+      const key = `chip-${field.id}-${i}`;
+      return h(
+        'button',
+        {
+          type: 'button',
+          class: 'field-chip',
+          ...menuButtonAttrs(key),
+          'aria-label': `${field.name}: ${valueLabel(field, value, today)}. Change`,
+          dataset: i === 0 ? { field: field.id } : {},
+          onclick: (event) => openFieldMenu(event.currentTarget, key, field, task, edit, ctx, refresh),
+        },
+        tag,
+      );
+    });
+  });
+  const missing = fields.filter((field) => !hasValue(task, field));
+  const add =
+    missing.length > 0 &&
+    h(
+      'button',
+      {
+        type: 'button',
+        class: 'add-field-btn',
+        ...menuButtonAttrs('add-field'),
+        'aria-label': 'Add a field',
+        'data-tip': 'Add a field',
+        onclick: (event) => {
+          const anchor = event.currentTarget;
+          openPopover(anchor, 'add-field', [
+            h('p', { class: 'popover-title' }, 'Add a field'),
+            h(
+              'ul',
+              { class: 'menu', role: 'menu' },
+              missing.map((field) =>
+                h(
+                  'li',
+                  { role: 'none' },
+                  h(
+                    'button',
+                    {
+                      type: 'button',
+                      role: 'menuitem',
+                      onclick: () => {
+                        closePopover();
+                        openFieldMenu(anchor, `add-${field.id}`, field, task, edit, ctx, refresh);
+                      },
+                    },
+                    field.name,
+                  ),
+                ),
+              ),
+            ),
+          ]);
+        },
+      },
+      icon('plus', 14),
+    );
+  return [...chips, add];
+}
+
+/** "Interno", "Today", or the text itself. */
+function valueLabel(field, value, today) {
+  if (field.type === 'date') return formatDate(value, today);
+  if (field.type === 'text') return value;
+  return field.options.find((o) => o.id === value)?.label ?? '';
+}
+
+/**
+ * A field's menu. Pick-list: its values (several can be ticked if the field allows multiple),
+ * "+ New …" and Remove. Date: a date box, Today and Clear. Text: a text box and Clear.
+ */
+function openFieldMenu(anchor, key, field, task, edit, ctx, refresh) {
+  /** Saves without redrawing the panel (the menu lives in it), then redraws the chips. */
+  const save = (mutate, { close = false } = {}) => {
+    edit(mutate);
+    if (close) closePopover();
+    refresh(close ? field.id : '');
+  };
+  const title = h('p', { class: 'popover-title' }, field.name);
+
+  if (field.type === 'date') {
+    const value = /** @type {string} */ (task.values[field.id] ?? '');
+    const id = `chip-date-${field.id}`;
+    return openPopover(anchor, key, [
+      h(
+        'div',
+        { class: 'field-menu-form' },
+        h('label', { class: 'popover-title', for: id }, field.name),
+        h('input', { id, type: 'date', value, onchange: (e) => save((data) => setValue(data, task, field.id, e.target.value)) }),
+        h(
+          'div',
+          { class: 'field-menu-actions' },
+          h('button', { type: 'button', class: 'btn btn-sm', onclick: () => save((data) => setValue(data, task, field.id, ctx.today()), { close: true }) }, 'Today'),
+          value && h('button', { type: 'button', class: 'btn btn-sm ghost', onclick: () => save((data) => setValue(data, task, field.id, ''), { close: true }) }, 'Clear'),
+        ),
+      ),
+    ]);
+  }
+
+  if (field.type === 'text') {
+    const id = `chip-text-${field.id}`;
+    return openPopover(anchor, key, [
+      h(
+        'form',
+        {
+          class: 'field-menu-form',
+          onsubmit: (e) => {
+            e.preventDefault();
+            closePopover();
+            refresh(field.id);
+          },
+        },
+        h('label', { class: 'popover-title', for: id }, field.name),
+        h('input', { id, value: task.values[field.id] ?? '', placeholder: 'Empty', autocomplete: 'off', oninput: (e) => save((data) => setValue(data, task, field.id, e.target.value)) }),
+        h(
+          'div',
+          { class: 'field-menu-actions' },
+          h('button', { type: 'submit', class: 'btn btn-sm primary' }, 'Done'),
+          task.values[field.id] && h('button', { type: 'button', class: 'btn btn-sm ghost', onclick: () => save((data) => setValue(data, task, field.id, ''), { close: true }) }, 'Clear'),
+        ),
+      ),
+    ]);
+  }
+
+  // Pick-list.
+  const chosen = new Set(valuesOf(task, field.id));
+  const multiple = Boolean(field.multiple);
+  const pick = (optionId) => {
+    if (multiple) {
+      const on = !chosen.has(optionId);
+      if (on) chosen.add(optionId);
+      else chosen.delete(optionId);
+      save((data) => toggleValue(data, task, field.id, optionId, on));
+      return on;
+    }
+    save((data) => setValue(data, task, field.id, optionId), { close: true });
+    return true;
+  };
+
+  const newItem = h(
+    'li',
+    { role: 'none' },
+    h(
+      'button',
+      {
+        type: 'button',
+        role: 'menuitem',
+        class: 'menu-new',
+        onclick: () => {
+          // The entry turns into a text box to name the new value.
+          const input = h('input', {
+            'aria-label': `New ${field.name.toLowerCase()}`,
+            placeholder: `New ${field.name.toLowerCase()}…`,
+            autocomplete: 'off',
+            onkeydown: (ev) => {
+              if (ev.key !== 'Enter' || ev.isComposing) return;
+              ev.preventDefault();
+              const label = input.value.trim();
+              if (!label) return;
+              save(
+                (data) => {
+                  const option = ensureOption(data, field.id, label);
+                  if (!option) return;
+                  if (multiple) toggleValue(data, task, field.id, option.id, true);
+                  else setValue(data, task, field.id, option.id);
+                },
+                { close: true },
+              );
+            },
+          });
+          fill(newItem, h('form', { class: 'menu-new-form', onsubmit: (e) => e.preventDefault() }, input));
+          input.focus();
+        },
+      },
+      icon('plus', 14),
+      `New ${field.name.toLowerCase()}…`,
+    ),
+  );
+
+  openPopover(anchor, key, [
+    title,
+    h(
+      'ul',
+      { class: 'menu field-menu', role: 'menu', 'aria-label': field.name },
+      field.options.map((option) => {
+        const check = h('span', { class: 'menu-check' }, chosen.has(option.id) ? icon('check', 14) : null);
+        return h(
+          'li',
+          { role: 'none' },
+          h(
+            'button',
+            {
+              type: 'button',
+              role: multiple ? 'menuitemcheckbox' : 'menuitemradio',
+              'aria-checked': String(chosen.has(option.id)),
+              onclick: (event) => {
+                const on = pick(option.id);
+                if (!multiple) return;
+                event.currentTarget.setAttribute('aria-checked', String(on));
+                fill(check, on ? icon('check', 14) : null);
+              },
+            },
+            check,
+            h('span', { class: 'dot', style: { background: option.color } }),
+            option.label,
+          ),
+        );
+      }),
+      newItem,
+      chosen.size > 0 &&
+        !multiple &&
+        h(
+          'li',
+          { role: 'none' },
+          h('button', { type: 'button', role: 'menuitem', class: 'menu-remove', onclick: () => save((data) => setValue(data, task, field.id, ''), { close: true }) }, icon('x', 14), 'Remove'),
+        ),
+    ),
+  ]);
 }
 
 export function fieldRow(field, task, edit, ctx) {
@@ -253,7 +520,8 @@ function subtaskSection(task, edit) {
   return h(
     'section',
     { class: 'panel-subtasks', 'aria-label': 'Subtasks' },
-    h('h3', null, 'Subtasks', task.subtasks.length > 0 && h('span', { class: 'count' }, `${done}/${task.subtasks.length}`)),
+    // No heading until there are subtasks: "Add subtask" says it all.
+    task.subtasks.length > 0 && h('h3', null, 'Subtasks', h('span', { class: 'count' }, `${done}/${task.subtasks.length}`)),
     h(
       'ul',
       null,
@@ -317,7 +585,8 @@ function commentSection(task, edit) {
     h('textarea', {
       id: 'new-comment',
       rows: 1,
-      placeholder: '+ Add comment',
+      placeholder: 'Add a comment',
+      'aria-describedby': 'comment-hint',
       onkeydown: (e) => {
         // Enter posts; Shift+Enter starts a new line.
         if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
@@ -332,7 +601,7 @@ function commentSection(task, edit) {
   return h(
     'section',
     { class: 'panel-comments', 'aria-label': 'Comments' },
-    h('h3', null, 'Comments', task.comments.length > 0 && h('span', { class: 'count' }, String(task.comments.length))),
+    task.comments.length > 0 && h('h3', null, 'Comments', h('span', { class: 'count' }, String(task.comments.length))),
     task.comments.length > 0 &&
       h(
         'ul',
@@ -353,7 +622,8 @@ function commentSection(task, edit) {
       ),
     h('label', { class: 'visually-hidden', for: 'new-comment' }, 'Add comment'),
     addInput,
-    h('p', { class: 'muted small panel-comment-hint' }, 'Enter to post, Shift+Enter for a new line'),
+    // Shown while typing a comment (and always read with the box).
+    h('p', { class: 'muted small panel-comment-hint', id: 'comment-hint' }, 'Enter to post, Shift+Enter for a new line'),
   );
 }
 

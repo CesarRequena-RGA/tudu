@@ -3,11 +3,11 @@
 // whether each file changed (no-cache), so a deploy never mixes new files with stale ones.
 // Your tasks and notes are never cached here; they live in your folder / browser storage.
 
-const CACHE = 'simple-todo-v28';
+const CACHE = 'simple-todo-v29';
 const SHELL = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/apple-touch-icon.png', 'icons/icon-512.png',
-  'src/app.js', 'src/autocomplete.js', 'src/backups.js', 'src/dates.js', 'src/emoji-data.js', 'src/emoji-search.js', 'src/frontmatter.js', 'src/links.js', 'src/model.js', 'src/notes.js', 'src/paste.js', 'src/query.js', 'src/quickadd.js', 'src/search.js', 'src/storage.js', 'src/store.js',
-  'src/ui/dom.js', 'src/ui/drag.js', 'src/ui/fields-dialog.js', 'src/ui/note-list.js', 'src/ui/note-panel.js', 'src/ui/popover.js', 'src/ui/quick-add.js', 'src/ui/sidebar.js', 'src/ui/task-list.js', 'src/ui/task-panel.js', 'src/ui/toolbar.js',
+  'src/app.js', 'src/autocomplete.js', 'src/backups.js', 'src/dates.js', 'src/emoji-data.js', 'src/emoji-search.js', 'src/frontmatter.js', 'src/links.js', 'src/model.js', 'src/notes.js', 'src/paste.js', 'src/query.js', 'src/quickadd.js', 'src/search.js', 'src/storage.js', 'src/store.js', 'src/theme-boot.js',
+  'src/ui/appbar.js', 'src/ui/dom.js', 'src/ui/drag.js', 'src/ui/fields-dialog.js', 'src/ui/mcp-dialog.js', 'src/ui/note-list.js', 'src/ui/note-panel.js', 'src/ui/popover.js', 'src/ui/quick-add.js', 'src/ui/task-list.js', 'src/ui/task-panel.js', 'src/ui/theme.js', 'src/ui/toolbar.js',
   'vendor/editor.js',
 ];
 

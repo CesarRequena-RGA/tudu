@@ -22,12 +22,13 @@
   --date-overdue: #d1453b;
   --shadow: 0 8px 28px rgb(0 0 0 / 0.14);
   --radius: 8px;
-  --sidebar-w: 280px;
   --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
 }
 
+/* Dark: follows the system unless the sun/moon button forces a theme (data-theme on <html>).
+   The two blocks below must stay identical. */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme='light']) {
     --bg: #1e1e1e;
     --bg-side: #262626;
     --bg-panel: #272727;
@@ -49,6 +50,31 @@
     --shadow: 0 8px 28px rgb(0 0 0 / 0.5);
   }
 }
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #1e1e1e;
+  --bg-side: #262626;
+  --bg-panel: #272727;
+  --bg-hover: #2f2f2f;
+  --bg-active: #3a2a27;
+  --bg-input: #282828;
+  --text: #e8e8e8;
+  --text-muted: #a3a3a3;
+  --border: #3a3a3a;
+  --accent: #ff7066;
+  --accent-text: #1e1e1e;
+  --accent-soft: #3a2a27;
+  --accent-ink: #ff7066;
+  --danger: #ff7066;
+  --success: #5ec779;
+  --date-today: #5ec779;
+  --date-tomorrow: #f0a845;
+  --date-overdue: #ff7066;
+  --shadow: 0 8px 28px rgb(0 0 0 / 0.5);
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+}
 
 /* ---------- Base ---------- */
 *,
@@ -62,7 +88,7 @@ body {
   height: 100%;
 }
 body {
-  /* The app scrolls inside .main and .sidebar; the page itself never does. */
+  /* The app scrolls inside .main; the page itself never does. */
   overflow: hidden;
   background: var(--bg);
   color: var(--text);
@@ -209,20 +235,13 @@ textarea:focus {
 
 /* ---------- Layout ---------- */
 .app {
-  display: grid;
-  grid-template-columns: var(--sidebar-w) 1fr;
-  height: 100%;
-}
-.sidebar {
   display: flex;
   flex-direction: column;
-  gap: 20px;
-  padding: 16px 12px;
-  background: var(--bg-side);
-  border-right: 1px solid var(--border);
-  overflow-y: auto;
+  height: 100%;
 }
 .main {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -238,7 +257,7 @@ textarea:focus {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 20px 0 16px;
+  padding: 24px 0 12px;
   background: var(--bg);
   transition: box-shadow 0.15s;
 }
@@ -256,21 +275,226 @@ textarea:focus {
   max-width: none;
 }
 #tasks {
-  padding-top: 8px;
-}
-.menu-btn,
-.scrim {
-  display: none;
+  padding-top: 4px;
 }
 
-/* ---------- Sidebar ---------- */
+/* ---------- Top bar ---------- */
+.appbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 8px clamp(16px, 3vw, 24px);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+}
 .brand {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 4px 6px;
+  gap: 8px;
   font-weight: 700;
-  font-size: 17px;
+  font-size: 15px;
+}
+.brand img {
+  border-radius: 7px;
+}
+.appbar-end {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  min-width: 0;
+}
+/* Tooltips hang from the right edge: these buttons sit at the window's edge. */
+.appbar-actions [data-tip]::after {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+/* Where data is saved, at a glance: green saved, amber only in the browser / needs access, red error. */
+.status-dot {
+  position: absolute;
+  right: 5px;
+  bottom: 6px;
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--bg);
+  border-radius: 50%;
+}
+.status-ok {
+  background: var(--success);
+}
+.status-warn {
+  background: var(--date-tomorrow);
+}
+.status-error {
+  background: var(--danger);
+}
+
+/* Fields & tags, light/dark and the ☰ menu, at the right of the top bar. */
+.appbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.appbar-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--control-r);
+}
+
+/* The ☰ menu: roomy rows, sections split by lines, the signature at the foot. */
+.app-menu {
+  width: 300px;
+  padding: 6px 4px 2px;
+}
+.app-menu .menu button {
+  gap: 12px;
+  padding: 10px 10px;
+}
+.app-menu .menu .icon,
+.storage-row > .icon {
+  color: var(--text-muted);
+}
+.menu-switch {
+  width: 100%;
+  gap: 12px;
+  padding: 10px;
+  color: var(--text);
+}
+.menu-sep {
+  height: 1px;
+  margin: 8px 6px;
+  background: var(--border);
+}
+.menu-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+}
+.storage-text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+}
+.storage-name {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.storage-detail {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.storage-ok > .icon {
+  color: var(--success);
+}
+.storage-warn > .icon,
+.storage-warn .storage-detail {
+  color: var(--date-tomorrow);
+}
+.storage-error > .icon,
+.storage-error .storage-detail {
+  color: var(--danger);
+}
+.backup-row {
+  gap: 8px;
+  padding-top: 2px;
+}
+.menu-chip {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  border: 1px solid var(--border);
+  border-radius: var(--control-r);
+  background: none;
+}
+.menu-chip:hover {
+  background: var(--bg-hover);
+}
+.menu-chip .icon {
+  color: var(--text-muted);
+}
+.menu-footer {
+  margin: 8px -4px -2px;
+  padding: 12px 14px;
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 10px 10px;
+  background: var(--bg-panel);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+.menu-footer a {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* Connect Claude (MCP) */
+#mcp-dialog {
+  width: min(600px, calc(100vw - 32px));
+}
+#mcp-dialog .panel-header h2 {
+  font-size: 18px;
+}
+.mcp-intro {
+  margin-bottom: 16px;
+  color: var(--text-muted);
+}
+.mcp-fields {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+.mcp-fields label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  margin-top: 6px;
+  font-weight: 500;
+}
+.mcp-fields input {
+  font: 13px ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.mcp-step {
+  margin-bottom: 6px;
+  font-weight: 500;
+}
+.mcp-command {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 10px 10px 10px 12px;
+  border-radius: var(--radius);
+  background: var(--bg-panel);
+}
+.mcp-command pre {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.mcp-command code {
+  padding: 0;
+  background: none;
+  font-size: 12.5px;
+}
+
+/* The views menu, opened from the title ("All tasks ▾"). */
+.views-menu {
+  width: 260px;
+}
+.views-heading {
+  margin-top: 8px;
 }
 .nav {
   display: grid;
@@ -295,7 +519,7 @@ textarea:focus {
 }
 .nav-link[aria-current='page'] {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-ink);
   font-weight: 500;
 }
 .nav-label {
@@ -317,51 +541,6 @@ textarea:focus {
 .nav-item:hover .count {
   visibility: hidden;
 }
-.nav-heading {
-  padding: 0 8px 6px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-muted);
-}
-.nav-section > p {
-  padding: 0 8px;
-}
-.sidebar-footer {
-  margin-top: auto;
-  display: grid;
-  gap: 8px;
-}
-.sidebar-switch {
-  padding: 7px 8px;
-  color: var(--text);
-}
-.storage {
-  padding: 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  font-size: 12px;
-}
-.storage-status {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  overflow-wrap: anywhere;
-}
-.storage-connected .storage-status,
-.storage-saving .storage-status {
-  color: var(--success);
-}
-.storage-error .storage-status,
-.storage-needs-permission .storage-status {
-  color: var(--danger);
-}
-.storage-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 6px;
-  margin-left: -4px;
-}
 
 /* ---------- Header & toolbar ---------- */
 /* One control system: every button, chip and input in the header is 32px tall with the same radius. */
@@ -369,7 +548,9 @@ textarea:focus {
   --control-h: 32px;
   --control-r: 8px;
 }
-.topbar {
+/* The view's header: its name (opens the views menu), unsaved-changes actions, then Filters,
+   Group and List/Board. No panel around it: it sits right on the page. */
+.view-header {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -384,10 +565,43 @@ textarea:focus {
   min-width: 0;
   margin-right: auto;
 }
-.topbar h1 {
+.view-header h1 {
   font-size: 22px;
   font-weight: 700;
   line-height: var(--control-h);
+  min-width: 0;
+}
+.view-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  /* Text lines up with the page; the hover background reaches into the margin. (Not a negative
+     margin: that makes the button measure itself too narrow and cut the name.) */
+  position: relative;
+  left: -6px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--control-r);
+  background: none;
+  font: inherit;
+  text-align: left;
+}
+.view-picker:hover,
+.view-picker[aria-expanded='true'] {
+  background: var(--bg-hover);
+}
+.view-picker .icon {
+  color: var(--text-muted);
+  transition: transform 0.15s;
+}
+.view-picker[aria-expanded='true'] .icon {
+  transform: rotate(180deg);
+}
+.view-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .view-actions {
   display: flex;
@@ -516,22 +730,16 @@ textarea:focus {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-/* Title, views and filters share one tinted panel, set apart from the tasks below. */
-.view-header {
-  padding: 12px 12px 12px 20px;
-  border-radius: 12px;
-  background: var(--bg-panel);
-}
-.view-header .search input,
-.view-header .chip-btn:not(.active) {
-  background: var(--bg);
-}
 .search {
   position: relative;
   display: flex;
   align-items: center;
   flex: 0 1 240px;
-  min-width: 140px;
+  min-width: 120px;
+}
+.search input:not(:focus) {
+  background: var(--bg-panel);
+  border-color: transparent;
 }
 .search .icon {
   position: absolute;
@@ -567,7 +775,7 @@ kbd {
 .filters {
   display: flex;
 }
-/* Search, Filters, Group and List/Board share the title's line. */
+/* Filters, Group and List/Board share the title's line. */
 .display-controls {
   display: flex;
   align-items: center;
@@ -841,18 +1049,44 @@ kbd {
   border: 1px solid var(--danger);
 }
 .quick-add {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 8px;
+  display: grid;
+  gap: 6px;
 }
+/* One quiet box: "+", the input, the q hint; Add shows once there's text. */
 .quick-add-field {
   position: relative;
-  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 6px 0 12px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: var(--bg-panel);
+}
+.quick-add-field:focus-within {
+  border-color: var(--text-muted);
+  background: var(--bg-input);
+}
+.quick-add-field > .icon {
+  color: var(--accent-ink);
+  stroke-width: 2.4;
 }
 .quick-add input {
-  width: 100%;
-  padding: 9px 12px;
+  flex: 1;
+  align-self: stretch;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.quick-add kbd {
+  position: static;
+  margin-right: 6px;
+}
+.quick-add input:focus ~ kbd,
+.quick-add input:not(:placeholder-shown) ~ kbd,
+.quick-add input:placeholder-shown ~ #quick-add-submit {
+  display: none;
 }
 .suggestions {
   position: absolute;
@@ -949,10 +1183,30 @@ kbd {
   width: 10px;
   text-align: center;
 }
+/* The shortcut hint shows while typing (it's always read with the box). */
+.quick-add {
+  position: relative;
+}
+/* It floats in the gap under the box instead of pushing the list down: otherwise the list would
+   jump when focus leaves the box, and the click that moved focus would miss its target. */
 .quick-add .hint {
-  flex-basis: 100%;
+  position: absolute;
+  top: calc(100% + 1px);
+  left: 0;
+  right: 0;
+  z-index: 1;
+  padding-left: 12px;
   font-size: 12px;
+  line-height: 16px;
   color: var(--text-muted);
+  background: var(--bg);
+}
+.quick-add .hint code {
+  font-size: 11px;
+  padding: 0 3px;
+}
+.quick-add:not(:focus-within) .hint {
+  display: none;
 }
 
 /* ---------- Task list ---------- */
@@ -1278,6 +1532,38 @@ body.is-dragging .task-row .task-shortcut:not(.on) {
   margin-bottom: 4px;
 }
 
+/* One line per task in the list: title, the description's first line (muted, cut to fit),
+   then the fields on the right. A long title wraps rather than being cut; on a phone the
+   description and fields go under the title as before. */
+.list .task-main {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+.list .task-title {
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 6em;
+}
+.list .task-desc {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.list .task-meta {
+  flex: 0 1 auto;
+  justify-content: flex-end;
+  margin: 0 0 0 auto;
+}
+@media (max-width: 640px) {
+  .list .task-main {
+    display: block;
+  }
+  .list .task-meta {
+    justify-content: flex-start;
+    margin-top: 4px;
+  }
+}
+
 /* ---------- Board ---------- */
 .board {
   display: flex;
@@ -1530,6 +1816,156 @@ dialog::backdrop {
 }
 .panel-foot {
   margin-top: 24px;
+}
+
+/* ---- The task panel as a card: checkbox + title, field chips, then the rest indented under the title. */
+#task-dialog .panel-header {
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+#task-dialog .panel-title {
+  flex: 1;
+  min-width: 0;
+}
+#task-dialog .panel-check {
+  width: 22px;
+  height: 22px;
+  margin-top: 8px;
+}
+#task-dialog .panel-header-actions {
+  padding-top: 2px;
+}
+.panel-chips,
+.panel-body {
+  margin-left: 32px;
+}
+.panel-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.field-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--text);
+}
+.field-chip:hover,
+.field-chip[aria-expanded='true'] {
+  background: var(--bg-hover);
+}
+/* The value inside a chip looks like it does in the list, a little larger. */
+.field-chip .meta-item {
+  font-size: 13px;
+  color: var(--text);
+}
+.field-chip .meta-item.date-overdue {
+  color: var(--date-overdue);
+}
+.field-chip .meta-item.date-today {
+  color: var(--date-today);
+}
+.field-chip .meta-item.date-tomorrow {
+  color: var(--date-tomorrow);
+}
+.field-chip .tag-custom {
+  padding: 0;
+  background: none;
+}
+.add-field-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px dashed var(--text-muted);
+  border-radius: 50%;
+  background: none;
+  color: var(--text-muted);
+}
+.add-field-btn:hover,
+.add-field-btn[aria-expanded='true'] {
+  color: var(--text);
+  border-style: solid;
+}
+#task-dialog .panel-desc {
+  min-height: 0;
+}
+#task-dialog .panel-subtasks {
+  margin-top: 12px;
+}
+#task-dialog .panel-subtasks > input {
+  border-color: transparent;
+  background: transparent;
+  padding-left: 0;
+}
+#task-dialog .panel-subtasks > input:focus {
+  border-color: var(--border);
+  padding-left: 8px;
+}
+#task-dialog .panel-comments {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+#task-dialog .panel-comments > textarea {
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: var(--bg-panel);
+  padding: 9px 12px;
+}
+#task-dialog .panel-comments > textarea:focus {
+  border-color: var(--text-muted);
+  background: var(--bg-input);
+}
+.panel-comments:not(:focus-within) .panel-comment-hint {
+  display: none;
+}
+@media (max-width: 520px) {
+  .panel-chips,
+  .panel-body {
+    margin-left: 0;
+  }
+}
+
+/* Field menus (from a chip): a value list, or a small form for dates and text. */
+.field-menu {
+  min-width: 200px;
+}
+.menu button.menu-new,
+.menu button.menu-remove {
+  color: var(--text-muted);
+}
+.menu button.menu-new:hover,
+.menu button.menu-remove:hover {
+  color: var(--text);
+}
+.menu-new-form {
+  padding: 2px;
+}
+.menu-new-form input {
+  width: 100%;
+}
+.field-menu-form {
+  display: grid;
+  gap: 8px;
+  width: 240px;
+  padding: 2px;
+}
+.field-menu-form .popover-title {
+  padding: 2px 2px 0;
+}
+.field-menu-actions {
+  display: flex;
+  gap: 6px;
 }
 .task-desc,
 .note-excerpt {
@@ -2030,47 +2466,28 @@ dialog::backdrop {
 
 /* ---------- Small screens ---------- */
 @media (max-width: 800px) {
-  .app {
-    grid-template-columns: 1fr;
-  }
-  .view-header {
-    padding: 12px;
-  }
   /* On a phone the fixed area would take most of the screen, so it scrolls normally there. */
   .main-top {
     position: static;
+    padding-top: 16px;
   }
-  .sidebar {
-    position: fixed;
-    inset: 0 auto 0 0;
-    width: min(var(--sidebar-w), 85vw);
-    z-index: 20;
-    transform: translateX(-100%);
-    transition: transform 0.2s;
+  /* The top bar keeps the logo, the switch and the menu on one line; search gets its own. */
+  .brand-name {
+    display: none;
   }
-  .sidebar-open .sidebar {
-    transform: none;
+  .appbar-end {
+    display: contents;
   }
-  .scrim:not([hidden]) {
-    display: block;
-    position: fixed;
-    inset: 0;
-    z-index: 10;
-    background: rgb(0 0 0 / 0.3);
+  .appbar .search {
+    order: 3;
+    flex: 1 1 100%;
   }
-  .menu-btn {
-    display: inline-grid;
+  #app-menu {
+    margin-left: auto;
   }
-  /* On a phone the controls drop under the title, with search taking the spare width. */
-  .display-controls {
-    flex-basis: 100%;
-  }
-  .search {
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-  /* No keyboard shortcut hint on a phone. */
-  .search kbd {
+  /* No keyboard shortcut hints on a phone. */
+  .search kbd,
+  .quick-add kbd {
     display: none;
   }
 
@@ -2095,20 +2512,9 @@ dialog::backdrop {
 }
 
 /* ---------- Notes ---------- */
-/* Tasks | Notes switch at the top of the sidebar. */
-.side-switch {
-  display: flex;
-  margin: 4px 0 12px;
-}
-.side-switch .seg-btn {
-  flex: 1;
-}
+/* Tasks | Notes switch in the top bar. */
 .side-switch .count {
   margin-left: 2px;
-}
-/* Notes have no "completed" state. */
-body[data-side='notes'] .sidebar-switch {
-  display: none;
 }
 
 .note {

@@ -4,11 +4,12 @@ import { todayISO } from './dates.js';
 import { addView, defaultViewConfig, normalizeViewConfig, updateView } from './model.js';
 import { viewsOf } from './query.js';
 import { createStore } from './store.js';
-import { fill, icon } from './ui/dom.js';
+import { fill } from './ui/dom.js';
 import { openFieldsDialog } from './ui/fields-dialog.js';
 import { setupDrag } from './ui/drag.js';
 import { setupQuickAdd } from './ui/quick-add.js';
-import { renderBanner, renderSidebar } from './ui/sidebar.js';
+import { renderAppbarActions, renderBanner, renderSideSwitch, renderViewTitle } from './ui/appbar.js';
+import { openMcpDialog } from './ui/mcp-dialog.js';
 import { openTaskPanel, refreshTaskPanel } from './ui/task-panel.js';
 import { renderTasks } from './ui/task-list.js';
 import { createNote, renderNotes } from './ui/note-list.js';
@@ -80,7 +81,6 @@ const ctx = {
     const next = ui.sides[side];
     Object.assign(ui, { side, viewId: next.viewId, config: { ...next.config, search: ui.config.search } });
     saveUi();
-    closeSidebar();
     render();
   },
 
@@ -92,7 +92,6 @@ const ctx = {
     // Search and "Show completed tasks" carry over between views.
     ui.config = { ...normalizeViewConfig(structuredClone(view.config)), search: ui.config.search, showCompleted: ui.config.showCompleted };
     saveUi();
-    closeSidebar();
     render();
   },
 
@@ -142,6 +141,22 @@ const ctx = {
     openFieldsDialog($('fields-dialog'), ctx);
   },
 
+  openMcp() {
+    openMcpDialog(/** @type {HTMLDialogElement} */ ($('mcp-dialog')), ctx);
+  },
+
+  /** "Show completed tasks" belongs to the Tasks side, and can be changed from either side. */
+  showCompleted() {
+    return (ui.side === 'tasks' ? ui.config : ui.sides.tasks.config).showCompleted;
+  },
+
+  /** @param {boolean} on */
+  setShowCompleted(on) {
+    if (ui.side === 'tasks') return ctx.setConfig({ showCompleted: on });
+    ui.sides.tasks.config.showCompleted = on;
+    saveUi();
+  },
+
   toast,
   render,
 };
@@ -155,11 +170,11 @@ function focusMark() {
   const el = /** @type {HTMLElement | null} */ (document.activeElement);
   if (!el || el === document.body) return null;
   const row = /** @type {HTMLElement | null} */ (el.closest('[data-id]'));
-  for (const cls of ['note-pin', 'note-title', 'task-title', 'seg-btn', 'nav-link']) {
+  if (el.closest('#view-title')) return '#view-title .view-picker';
+  for (const cls of ['note-pin', 'note-title', 'task-title', 'seg-btn']) {
     if (!el.classList.contains(cls)) continue;
     if (row && el.closest('#tasks')) return `#tasks [data-id="${CSS.escape(row.dataset.id ?? '')}"] .${cls}`;
     if (el.closest('.side-switch')) return '.side-switch [aria-pressed="true"]';
-    if (el.closest('#sidebar') && cls === 'nav-link') return '#sidebar .nav-link[aria-current="page"]';
   }
   return null;
 }
@@ -170,13 +185,17 @@ function render() {
   const notes = ui.side === 'notes';
   document.title = `${name} · TuDú`;
   document.body.dataset.side = ui.side;
-  $('view-title').textContent = name;
+  renderViewTitle($('view-title'), ctx);
   const input = /** @type {HTMLInputElement} */ ($('quick-add-input'));
-  input.placeholder = notes ? 'New note…  ( n )' : 'Add a task…  ( q )';
+  input.placeholder = notes ? 'New note' : 'Add a task';
+  input.setAttribute('aria-describedby', notes ? 'quick-add-hint-notes' : 'quick-add-hint');
+  $('quick-add-key').textContent = notes ? 'n' : 'q';
   $('quick-add-label').textContent = notes ? 'Add a note' : 'Add a task';
   $('quick-add-hint').hidden = notes;
   $('quick-add-hint-notes').hidden = !notes;
-  renderSidebar($('sidebar'), ctx);
+  $('search-label').textContent = notes ? 'Search notes' : 'Search tasks';
+  renderSideSwitch($('side-switch'), ctx);
+  renderAppbarActions($('appbar-actions'), ctx);
   renderViewActions($('view-actions'), ctx);
   renderLayoutSwitch($('layout-switch'), ctx);
   renderFilters($('filters'), ctx);
@@ -247,22 +266,6 @@ search.addEventListener('input', () => {
   else renderTasks($('tasks'), ctx);
 });
 
-// ---- Mobile sidebar -------------------------------------------------------
-
-const menuBtn = $('menu-btn');
-menuBtn.append(icon('menu'));
-function closeSidebar() {
-  document.body.classList.remove('sidebar-open');
-  menuBtn.setAttribute('aria-expanded', 'false');
-  $('scrim').hidden = true;
-}
-menuBtn.addEventListener('click', () => {
-  document.body.classList.add('sidebar-open');
-  menuBtn.setAttribute('aria-expanded', 'true');
-  $('scrim').hidden = false;
-});
-$('scrim').addEventListener('click', closeSidebar);
-
 // ---- Keyboard shortcuts ---------------------------------------------------
 
 installTooltips();
@@ -296,7 +299,7 @@ document.addEventListener('keydown', (event) => {
 
 store.subscribe((reason, detail) => {
   if (reason === 'status') {
-    renderSidebar($('sidebar'), ctx);
+    renderAppbarActions($('appbar-actions'), ctx);
     renderBanner($('banner'), ctx);
     return;
   }

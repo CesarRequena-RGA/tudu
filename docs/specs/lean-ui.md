@@ -1,0 +1,55 @@
+# Lean UI
+
+Status: implemented on feat/lean-ui · 2026-12-05
+
+## Goal
+
+Less chrome around the tasks, with **no feature lost**. Chosen from the design exploration
+(proposals C and D, with A's one-line rows):
+
+- **No sidebar.** A slim top bar holds the logo, the Tasks | Notes switch, search, Fields & tags,
+  a sun/moon theme switch and a ☰ menu. Views are picked from the title ("All tasks ▾").
+- **One-line tasks** in the list: title, then the first line of the description (muted), then the
+  fields on the right. They wrap under the title only when the window is narrow.
+- **Task panel as a card:** the round checkbox completes, fields are chips under the title, "+"
+  adds a field the task doesn't have yet.
+- **New: theme switch** (sun/moon button). It follows the system until clicked; switching back to
+  the system's own theme follows the system again. Remembered in this browser.
+- **New: Connect Claude (MCP)** in the ☰ menu: builds the `claude mcp add` command for the local
+  MCP server (see `docs/specs/mcp.md`) from two paths typed once, ready to copy.
+- **New: signature** at the foot of the ☰ menu (open source, local, author with link).
+
+## Where everything goes
+
+Every item below must still work after the change (acceptance criteria).
+
+| Today | After |
+|---|---|
+| Sidebar: Tasks \| Notes switch with counts | Top bar, same counts |
+| Sidebar: All tasks / All notes, with count | Title menu ("All tasks ▾"), with counts |
+| Sidebar: My views (select, count, delete with confirm, empty hint) | Title menu: same rows, delete button per view, same hint when empty |
+| Sidebar: Show completed tasks (Tasks only) | ☰ menu, switch, shown on both sides (it always applies to tasks) |
+| Sidebar: Fields & tags | Top bar button (tag icon) |
+| Sidebar: storage status, Choose/Change folder, Export, Import | ☰ menu: one row (folder, state, Change/Choose/Reconnect) and one row with Export and Import; a dot on ☰ shows the status at a glance (green saved, amber browser only / needs access, red error); banner unchanged |
+| Mobile: ☰ button opens the sidebar drawer | Not needed: the top bar works at phone width |
+| Header in a grey box | Plain header, same controls |
+| Search, `/` focuses, Esc clears | Top bar, same shortcuts |
+| Filters, Group by, List/Board, Save / Save as new / Save view / Reset | Same, next to the title |
+| Quick add: input, Add button, shortcut hint, notes hint | Input; Add button appears once there's text; hints show while the input has focus |
+| Suggestions, multi-line paste, `q` / `n` | Unchanged |
+| Task row: drag handle, keyboard move, checkbox (importance color), title, description first line (links, click opens), fields, subtasks count toggle, delete, shortcut toggles | Same, on one line |
+| Subtasks under the task, group headers (collapse, count), "+ Add task" per group, board | Unchanged |
+| Panel: Complete / Mark not done | Round checkbox before the title |
+| Panel: delete (confirm), close, title (Enter closes), description, links in it | Unchanged |
+| Panel: fields (pick a value, + New…, multi-value add/remove, date with Today and clear, text) | Chips; each opens a menu with the same choices; "+" lists the fields not set yet |
+| Panel: subtasks (done, rename, description, delete, add, done count) | Unchanged; heading only when there are subtasks |
+| Panel: comments (list with date, delete, Enter posts, Shift+Enter new line, count) | Unchanged; heading only when there are comments, hint shows while typing |
+| Panel: created date | Unchanged |
+| Notes panel fields | Unchanged (form rows) |
+
+## Accessibility
+
+- Chips and menus are real buttons with names that include the field ("Project: Interno").
+- Importance stays readable without color: its label stays in the row.
+- Both themes keep text contrast at 4.5:1 or more.
+- Focus returns to the chip after picking a value.

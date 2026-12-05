@@ -3,6 +3,7 @@
 import { bucketOf, formatDate } from '../dates.js';
 import { getField, isEmojiShortcut, removeTask, setDone, shortcutsOf, toggleValue, valuesOf } from '../model.js';
 import { activeFilterCount, buildGroups, valueForGroup } from '../query.js';
+import { celebrate } from './celebrate.js';
 import { fill, h, icon, linkText } from './dom.js';
 import { createTask } from './quick-add.js';
 
@@ -302,6 +303,7 @@ function checkbox(checked, label, color, onToggle, small = false) {
 
 function completeTask(task, li, ctx) {
   const done = !task.done;
+  if (done) celebrate(li.querySelector('.check') ?? li);
   const apply = () => ctx.store.update(() => setDone(task, done));
   if (!done || ctx.ui.config.showCompleted) return apply();
   // Let the check animate before the task disappears, then offer undo.

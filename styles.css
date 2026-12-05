@@ -2545,6 +2545,7 @@ dialog::backdrop {
 /* ---------- Toast ---------- */
 .toast {
   position: fixed;
+  z-index: 60; /* above the celebrations, so Undo stays visible */
   left: 50%;
   bottom: 24px;
   display: flex;
@@ -3152,4 +3153,236 @@ body[data-side='notes'] #quick-add-submit {
 }
 .filters-completed {
   color: var(--text);
+}
+
+/* ---------- Celebrations (src/ui/celebrate.js) ---------- */
+/* A layer over the whole window: over the page under the toast, or in the top layer (a popover)
+   above the task panel. */
+.celebration-stage.on-page {
+  display: block;
+  z-index: 50;
+}
+.celebration-stage {
+  position: fixed;
+  inset: 0;
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.celebration-dog {
+  --w: clamp(120px, 17vw, 170px);
+  position: absolute;
+  bottom: 0;
+  width: var(--w);
+  aspect-ratio: 400 / 470;
+}
+/* A thin soft outline so the white dog still reads on the white background. */
+.celebration-dog svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 0 0.6px rgb(0 0 0 / 0.55)) drop-shadow(0 3px 8px rgb(0 0 0 / 0.14));
+}
+.dog-move {
+  width: 100%;
+  height: 100%;
+  transform-origin: 50% 100%;
+}
+.dog-ground {
+  display: none;
+}
+
+/* The point each part turns around, in the drawing's own units. */
+.celebration-dog .p-rig { transform-origin: 245px 290px; }
+.celebration-dog .p-shadow { transform-origin: 245px 422px; }
+.celebration-dog .p-tail { transform-origin: 149px 195px; }
+.celebration-dog .p-torso { transform-origin: 235px 250px; }
+.celebration-dog .p-head { transform-origin: 278px 198px; }
+.celebration-dog .p-ear-l { transform-origin: 256px 124px; }
+.celebration-dog .p-ear-r { transform-origin: 318px 116px; }
+.celebration-dog .p-fl { transform-origin: 222px 262px; }
+.celebration-dog .p-fr { transform-origin: 336px 244px; }
+.celebration-dog .p-hl { transform-origin: 152px 256px; }
+.celebration-dog .p-hb { transform-origin: 210px 300px; }
+.celebration-dog .p-tongue { transform-origin: 322px 212px; }
+.celebration-dog .p-eyes { transform-origin: 315px 151px; }
+
+/* Wag: peeks up in the bottom-right corner, wags its tail, pants and blinks. */
+.dog-wag { right: 6%; }
+.dog-wag .dog-move { animation: dog-peek var(--dur) both; }
+.dog-wag .p-tail { animation: dog-wag 0.22s ease-in-out infinite; }
+.dog-wag .p-rig { animation: dog-wiggle 0.22s ease-in-out infinite; }
+.dog-wag .p-head { animation: dog-head-bob 0.44s ease-in-out infinite; }
+.dog-wag .p-ear-l { animation: dog-ear-l-flap 0.44s cubic-bezier(0.34, 1.56, 0.64, 1) infinite; }
+.dog-wag .p-ear-r { animation: dog-ear-r-flap 0.44s cubic-bezier(0.34, 1.56, 0.64, 1) infinite; }
+.dog-wag .p-tongue { animation: dog-pant 0.3s ease-in-out infinite; }
+.dog-wag .p-eyes { animation: dog-blink var(--dur) both; }
+
+/* Tilt: peeks up in the bottom-left corner and tilts its head one way, then the other. */
+.dog-tilt { left: 6%; }
+.dog-tilt .dog-move { animation: dog-peek var(--dur) both; }
+.dog-tilt .p-head { animation: dog-tilt var(--dur) ease-in-out both; }
+.dog-tilt .p-ear-l { animation: dog-tilt-ear-l var(--dur) cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+.dog-tilt .p-ear-r { animation: dog-tilt-ear-r var(--dur) cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+.dog-tilt .p-tail { animation: dog-wag 0.5s ease-in-out infinite; }
+.dog-tilt .p-eyes { animation: dog-blink var(--dur) both; }
+
+/* Jump: comes up right of the middle (clear of the toast), crouches, jumps with its legs tucked and lands. */
+.dog-jump { right: 18%; }
+.dog-jump .dog-move { animation: dog-jump var(--dur) both; }
+.dog-jump .p-shadow { display: none; }
+.dog-jump .dog-ground {
+  display: block;
+  position: absolute;
+  left: 14%;
+  right: 14%;
+  bottom: 4%;
+  height: 9%;
+  background: radial-gradient(closest-side, rgb(0 0 0 / 0.35), transparent);
+  animation: dog-jump-shadow var(--dur) both;
+}
+.dog-jump .p-fl { animation: dog-jump-fl var(--dur) ease-in-out both; }
+.dog-jump .p-fr { animation: dog-jump-fr var(--dur) ease-in-out both; }
+.dog-jump .p-hl { animation: dog-jump-hl var(--dur) ease-in-out both; }
+.dog-jump .p-hb { animation: dog-jump-hb var(--dur) ease-in-out both; }
+.dog-jump .p-ear-l { animation: dog-jump-ear-l var(--dur) ease-in-out both; }
+.dog-jump .p-ear-r { animation: dog-jump-ear-r var(--dur) ease-in-out both; }
+.dog-jump .p-tail { animation: dog-wag 0.2s ease-in-out infinite; }
+.dog-jump .p-tongue { animation: dog-pant 0.3s ease-in-out infinite; }
+
+/* Run: runs across the bottom of the window. */
+.dog-run { left: 0; bottom: 6px; }
+.dog-run .dog-move { animation: dog-run-across var(--dur) linear both; }
+.dog-run .p-rig { animation: dog-rig-bob 0.36s ease-in-out infinite; }
+.dog-run .p-shadow { animation: dog-shadow-pulse 0.36s ease-in-out infinite; }
+.dog-run .p-torso { animation: dog-torso-squash 0.36s ease-in-out infinite; }
+.dog-run .p-head { animation: dog-run-head 0.36s ease-in-out infinite; }
+.dog-run .p-ear-l { animation: dog-ear-l-flap 0.36s cubic-bezier(0.34, 1.56, 0.64, 1) infinite; }
+.dog-run .p-ear-r { animation: dog-ear-r-flap 0.36s cubic-bezier(0.34, 1.56, 0.64, 1) infinite; }
+.dog-run .p-fl { animation: dog-fl-stride 0.36s ease-in-out infinite; }
+.dog-run .p-fr { animation: dog-fr-stride 0.36s ease-in-out infinite; }
+.dog-run .p-hl { animation: dog-hl-stride 0.36s ease-in-out infinite; }
+.dog-run .p-hb { animation: dog-hb-stride 0.36s ease-in-out infinite; }
+.dog-run .p-tail { animation: dog-tail-run 0.18s ease-in-out infinite; }
+.dog-run .p-tongue { animation: dog-pant 0.3s ease-in-out infinite; }
+
+/* Bones: burst out of the checkbox (moved by the Web Animations API). */
+.celebration-bone {
+  position: absolute;
+  width: 34px;
+  height: 18px;
+}
+.celebration-bone svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+@keyframes dog-peek {
+  0% { transform: translateY(105%); animation-timing-function: cubic-bezier(0.2, 1.35, 0.4, 1); }
+  16% { transform: translateY(24%); }
+  84% { transform: translateY(24%); animation-timing-function: cubic-bezier(0.5, 0, 0.8, 0.4); }
+  100% { transform: translateY(105%); }
+}
+@keyframes dog-wag { 0%, 100% { transform: rotate(-16deg); } 50% { transform: rotate(18deg); } }
+@keyframes dog-wiggle { 0%, 100% { transform: rotate(-1.2deg); } 50% { transform: rotate(1.2deg); } }
+@keyframes dog-pant { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(1.22); } }
+@keyframes dog-head-bob { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-4px) rotate(-2deg); } }
+@keyframes dog-blink {
+  0%, 30%, 34%, 62%, 66%, 100% { transform: scaleY(1); }
+  32%, 64% { transform: scaleY(0.1); }
+}
+@keyframes dog-ear-l-flap {
+  0%, 100% { transform: rotate(-5deg) scaleY(0.96); }
+  30% { transform: rotate(11deg) scaleY(1.05); }
+  65% { transform: rotate(-9deg) scaleY(0.94); }
+}
+@keyframes dog-ear-r-flap {
+  0%, 100% { transform: rotate(5deg) scaleY(0.97); }
+  35% { transform: rotate(-12deg) scaleY(1.05); }
+  70% { transform: rotate(8deg) scaleY(0.95); }
+}
+@keyframes dog-tilt {
+  0%, 16% { transform: rotate(0); }
+  26%, 46% { transform: rotate(13deg); }
+  56%, 74% { transform: rotate(-9deg); }
+  84%, 100% { transform: rotate(0); }
+}
+@keyframes dog-tilt-ear-l {
+  0%, 16% { transform: rotate(0); }
+  26%, 46% { transform: rotate(-12deg); }
+  56%, 74% { transform: rotate(10deg); }
+  84%, 100% { transform: rotate(0); }
+}
+@keyframes dog-tilt-ear-r {
+  0%, 16% { transform: rotate(0); }
+  26%, 46% { transform: rotate(18deg); }
+  56%, 74% { transform: rotate(-8deg); }
+  84%, 100% { transform: rotate(0); }
+}
+@keyframes dog-jump {
+  0% { transform: translateY(110%); animation-timing-function: ease-out; }
+  14% { transform: translateY(0) scale(1, 1); }
+  24% { transform: translateY(0) scale(1.07, 0.88); animation-timing-function: ease-out; }
+  42% { transform: translateY(-58%) scale(0.95, 1.06) rotate(-7deg); animation-timing-function: ease-in-out; }
+  52% { transform: translateY(-64%) scale(1, 1) rotate(-2deg); animation-timing-function: ease-in; }
+  66% { transform: translateY(0) scale(1.1, 0.86) rotate(2deg); }
+  74% { transform: translateY(0) scale(0.97, 1.03) rotate(0); }
+  80%, 88% { transform: translateY(0) scale(1, 1); animation-timing-function: ease-in; }
+  100% { transform: translateY(110%); }
+}
+@keyframes dog-jump-shadow {
+  0%, 10% { opacity: 0; transform: scale(1); }
+  16%, 24% { opacity: 1; transform: scale(1.05); }
+  46%, 52% { opacity: 0.45; transform: scale(0.55); }
+  66% { opacity: 1; transform: scale(1.1); }
+  88% { opacity: 1; transform: scale(1); }
+  96%, 100% { opacity: 0; }
+}
+@keyframes dog-jump-fl { 0%, 26% { transform: rotate(0); } 40%, 54% { transform: rotate(-28deg) translateY(-6px); } 66%, 100% { transform: rotate(0); } }
+@keyframes dog-jump-fr { 0%, 26% { transform: rotate(0); } 40%, 54% { transform: rotate(-20deg); } 66%, 100% { transform: rotate(0); } }
+@keyframes dog-jump-hl { 0%, 24% { transform: rotate(0); } 34% { transform: rotate(-10deg); } 46%, 56% { transform: rotate(18deg); } 66%, 100% { transform: rotate(0); } }
+@keyframes dog-jump-hb { 0%, 24% { transform: rotate(0); } 46%, 56% { transform: rotate(-14deg); } 66%, 100% { transform: rotate(0); } }
+@keyframes dog-jump-ear-l { 0%, 24% { transform: rotate(0); } 40% { transform: rotate(-16deg); } 56% { transform: rotate(14deg); } 68% { transform: rotate(-6deg); } 78%, 100% { transform: rotate(0); } }
+@keyframes dog-jump-ear-r { 0%, 24% { transform: rotate(0); } 40% { transform: rotate(16deg); } 56% { transform: rotate(-14deg); } 68% { transform: rotate(6deg); } 78%, 100% { transform: rotate(0); } }
+@keyframes dog-run-across { from { transform: translateX(-110%); } to { transform: translateX(calc(100vw + 10%)); } }
+@keyframes dog-rig-bob {
+  0%, 100% { transform: translateY(0) rotate(0); }
+  25% { transform: translateY(-14px) rotate(-2deg); }
+  50% { transform: translateY(-3px) rotate(1deg); }
+  75% { transform: translateY(-18px) rotate(-1deg); }
+}
+@keyframes dog-shadow-pulse {
+  0%, 100% { transform: scale(1); opacity: 0.9; }
+  25% { transform: scale(0.86, 0.84); opacity: 0.6; }
+  50% { transform: scale(0.96, 0.95); opacity: 0.8; }
+  75% { transform: scale(0.82, 0.8); opacity: 0.55; }
+}
+@keyframes dog-torso-squash { 0%, 100% { transform: scale(1.02, 0.98); } 35% { transform: scale(0.98, 1.03); } 75% { transform: scale(1.01, 0.99); } }
+@keyframes dog-run-head { 0%, 100% { transform: translateY(2px) rotate(1.5deg); } 35% { transform: translateY(-5px) rotate(-2.5deg); } 70% { transform: translateY(1px) rotate(1deg); } }
+@keyframes dog-fl-stride { 0%, 100% { transform: rotate(10deg); } 45% { transform: rotate(-22deg) translateY(-10px); } 75% { transform: rotate(4deg) translateY(-4px); } }
+@keyframes dog-fr-stride { 0%, 100% { transform: rotate(-14deg) translateY(-4px); } 45% { transform: rotate(18deg) translateY(8px); } 75% { transform: rotate(-8deg) translateY(-6px); } }
+@keyframes dog-hl-stride { 0%, 100% { transform: rotate(-8deg); } 45% { transform: rotate(18deg) translateY(-6px); } 80% { transform: rotate(-14deg); } }
+@keyframes dog-hb-stride { 0%, 100% { transform: rotate(12deg); } 45% { transform: rotate(-16deg) translateY(-5px); } }
+@keyframes dog-tail-run { 0%, 100% { transform: rotate(-28deg); } 50% { transform: rotate(-14deg); } }
+
+/* Settings header: the celebrations on/off button, next to the theme switch. */
+.settings-title-row .celebrations-switch {
+  margin-left: auto;
+}
+.settings-title-row .celebrations-switch + .theme-switch {
+  margin-left: 0;
+}
+.celebrations-switch .seg-btn {
+  width: 36px;
+  padding: 0;
 }

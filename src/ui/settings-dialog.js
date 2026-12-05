@@ -3,6 +3,7 @@
 // AI assistant (MCP setup) and About (the signature).
 
 import { exportFile, folderSupported, importFile } from '../storage.js';
+import { celebrationsOn, setCelebrations } from './celebrate.js';
 import { fill, h, icon } from './dom.js';
 import { renderFieldsPane } from './settings-fields.js';
 import { renderMcpPane } from './settings-mcp.js';
@@ -107,6 +108,7 @@ function build(dialog, ctx) {
         'div',
         { class: 'settings-title-row' },
         h('h2', { id: 'settings-dialog-title' }, 'Settings'),
+        celebrationsSwitch(),
         themeSwitch(),
         h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Close', onclick: () => dialog.close() }, icon('x')),
       ),
@@ -116,6 +118,33 @@ function build(dialog, ctx) {
     panel,
   );
   renderPanel(panel, ctx);
+}
+
+/** The dog's celebrations when a task is completed: on or off, in this browser. */
+function celebrationsSwitch() {
+  const tip = (on) => (on ? 'Celebrations on' : 'Celebrations off');
+  return h(
+    'div',
+    { class: 'seg celebrations-switch' },
+    h(
+      'button',
+      {
+        type: 'button',
+        class: 'seg-btn',
+        'aria-pressed': String(celebrationsOn()),
+        'aria-label': 'Celebrate completed tasks',
+        'data-tip': tip(celebrationsOn()),
+        onclick: (event) => {
+          const button = event.currentTarget;
+          const on = button.getAttribute('aria-pressed') !== 'true';
+          setCelebrations(on);
+          button.setAttribute('aria-pressed', String(on));
+          button.dataset.tip = tip(on);
+        },
+      },
+      icon('paw', 16),
+    ),
+  );
 }
 
 /** System / Light / Dark, in the header so it's one click from any tab. */

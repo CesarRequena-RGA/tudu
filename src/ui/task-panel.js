@@ -3,6 +3,7 @@
 import { addComment, addSubtask, ensureOption, getField, getTask, removeComment, removeSubtask, removeTask, setDone, setValue, toggleValue, valuesOf } from '../model.js';
 import { formatDate } from '../dates.js';
 import { findLinks, shortUrl } from '../links.js';
+import { celebrate } from './celebrate.js';
 import { fill, h, icon, linkText } from './dom.js';
 import { closePopover, menuButtonAttrs, openPopover } from './popover.js';
 import { fieldTag } from './task-list.js';
@@ -82,7 +83,10 @@ function build(dialog, ctx) {
           'aria-checked': String(task.done),
           'aria-label': `${task.done ? 'Mark not done' : 'Mark done'}: ${task.title}`,
           style: importance?.color ? { '--accent': importance.color } : null,
-          onclick: () => edit(() => setDone(task, !task.done), true),
+          onclick: (event) => {
+            if (!task.done) celebrate(event.currentTarget);
+            edit(() => setDone(task, !task.done), true);
+          },
         },
         icon('check', 12),
       ),

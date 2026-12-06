@@ -1005,6 +1005,10 @@ kbd {
 .filters-head .popover-title {
   padding-bottom: 4px;
 }
+/* Room above and below each row so its hover fill floats between the dividers, not against them. */
+.filter-field {
+  padding: 3px 0;
+}
 .filter-field + .filter-field {
   border-top: 1px solid var(--border);
 }
@@ -1020,8 +1024,9 @@ kbd {
   color: var(--text);
   text-align: left;
 }
+/* Lighter than --bg-hover so the row doesn't read as one block with the Show only / Hide switch. */
 .filter-field-btn:hover {
-  background: var(--bg-hover);
+  background: color-mix(in srgb, var(--bg-hover) 60%, var(--bg));
 }
 .filter-field-name {
   font-weight: 500;
@@ -1044,8 +1049,9 @@ kbd {
 .filter-field-btn[aria-expanded='true'] .icon {
   transform: rotate(180deg);
 }
+/* A gap under the row's hover fill, which shares its tint with the Show only / Hide switch. */
 .filter-field-body {
-  padding: 2px 0 8px;
+  padding: 6px 0 5px;
 }
 
 .popover {

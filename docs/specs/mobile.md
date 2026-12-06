@@ -33,6 +33,16 @@ which includes tablets and phones held sideways, whatever their width.
 - **Menus** (views, filters, group, save view, field values in the panel, emoji picker) open as a
   sheet from the bottom of the screen on a phone, full width, over a dimmed page. Tapping outside
   or Esc closes them.
+- **Opening a task on a touch screen** doesn't put the cursor in its title, so the keyboard
+  doesn't come up just to look at a task or change a field.
+- **Blank space in a panel** isn't the backdrop: tapping it doesn't close the panel (only a click
+  on the dimmed page beside a desktop panel does). A tap on the dimmed page above a menu sheet
+  only closes the sheet; it doesn't also reach (and focus) what's underneath.
+- **New values** ("+ New owner…" in a task's field menu, "Add owner…" in Settings › Fields &
+  tags) have an **Add** button next to the box, and the phone keyboard's Done key works too. In
+  the task menu, a single-value field gets the new value and the menu closes; a multiple-value
+  field keeps the menu open with the new value ticked, ready for another. In Settings the box is
+  ready for the next value.
 - **Board on a phone:** each column is most of the screen wide and the board snaps to a column as
   you swipe, with the next one peeking in. Snapping pauses while dragging a task.
 - **Settings on a phone** fills the screen. The tab row fades at the edge that has more tabs. The
@@ -61,3 +71,6 @@ which includes tablets and phones held sideways, whatever their width.
 10. At 390px, Settings fills the screen; the storage button sits below its text.
 11. "Task completed · Undo" is on one line at 390px.
 12. Desktop (mouse, wide window) looks and behaves as before.
+13. At 390px with touch: opening a task leaves the title unfocused; tapping blank space in the
+    panel keeps it open; creating a value with Add sets it on the task (multiple-value fields keep
+    the menu open); tapping above an open sheet closes only the sheet and focuses nothing under it.

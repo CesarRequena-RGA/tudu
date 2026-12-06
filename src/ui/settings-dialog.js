@@ -4,7 +4,7 @@
 
 import { exportFile, folderSupported, importFile } from '../storage.js';
 import { celebrate, celebrationOn, setCelebration } from './celebrate.js';
-import { fill, h, icon } from './dom.js';
+import { clickedBackdrop, fill, h, icon } from './dom.js';
 import { renderFieldsPane } from './settings-fields.js';
 import { renderMcpPane } from './settings-mcp.js';
 import { getTheme, setTheme } from './theme.js';
@@ -36,7 +36,7 @@ export function openSettings(dialog, ctx, section = 'fields') {
     dialog.showModal();
     dialog.onclick = (event) => {
       // (Block body on purpose: an on-handler that returns false would cancel every click inside.)
-      if (event.target === dialog) dialog.close();
+      if (clickedBackdrop(event, dialog)) dialog.close();
     };
   }
   /** @type {HTMLElement | null} */ (dialog.querySelector('[role="tab"][aria-selected="true"]'))?.focus();

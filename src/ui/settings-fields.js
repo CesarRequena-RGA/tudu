@@ -185,21 +185,24 @@ function fieldDetail(field, edit, ctx) {
               );
             }),
           ),
+          // A form, so Enter and a phone keyboard's Go key both add; Add shows once there's text.
           h(
-            'div',
-            { class: 'value-add' },
+            'form',
+            {
+              class: 'value-add',
+              onsubmit: (e) => {
+                e.preventDefault();
+                const input = /** @type {HTMLInputElement} */ (e.currentTarget.elements.namedItem('label'));
+                if (!input.value.trim()) return input.focus();
+                edit((data) => ensureOption(data, field.id, input.value), true);
+                // Back in the (redrawn) box, ready for the next one, also after tapping Add.
+                document.getElementById(addId)?.focus();
+              },
+            },
             icon('plus', 15),
             h('label', { class: 'visually-hidden', for: addId }, `Add a ${field.name} value`),
-            h('input', {
-              id: addId,
-              placeholder: `Add ${field.name.toLowerCase()}…`,
-              autocomplete: 'off',
-              onkeydown: (e) => {
-                if (e.key !== 'Enter' || !e.target.value.trim()) return;
-                e.preventDefault();
-                edit((data) => ensureOption(data, field.id, e.target.value), true);
-              },
-            }),
+            h('input', { id: addId, name: 'label', placeholder: `Add ${field.name.toLowerCase()}…`, autocomplete: 'off', enterkeyhint: 'done' }),
+            h('button', { type: 'submit', class: 'btn btn-sm primary value-add-btn' }, 'Add'),
           ),
           h('p', { class: 'muted small values-hint' }, isTouch() ? 'Tap a color to change it. ' : 'Click a color to change it. ', icon('shortcut', 12), ' adds a one-click shortcut to every task.'),
         )

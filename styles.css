@@ -2093,10 +2093,14 @@ dialog::backdrop {
   color: var(--text);
 }
 .menu-new-form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   padding: 2px;
 }
 .menu-new-form input {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
 }
 .field-menu-form {
   display: grid;
@@ -2344,9 +2348,14 @@ dialog::backdrop {
 }
 .value-add input {
   flex: 1;
+  min-width: 0;
   border-color: transparent !important;
   background: transparent !important;
   padding: 8px 0 !important;
+}
+/* Add shows once there's something to add (as in the quick-add box). */
+.value-add input:placeholder-shown ~ .value-add-btn {
+  display: none;
 }
 .values-hint {
   display: flex;
@@ -3647,4 +3656,17 @@ body[data-side='notes'] #quick-add-submit {
 }
 .settings-switch + .settings-actions {
   margin-top: 10px;
+}
+
+/* The Add button beside a new value's box (task field menus) is a button, not a menu row. */
+.menu .menu-new-form button.btn {
+  flex: none;
+  width: auto;
+  min-height: 0;
+  height: 32px;
+  justify-content: center;
+  padding: 0 12px;
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--accent-text);
 }

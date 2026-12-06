@@ -4,7 +4,7 @@ import { addComment, addSubtask, ensureOption, getField, getTask, removeComment,
 import { formatDate } from '../dates.js';
 import { findLinks, shortUrl } from '../links.js';
 import { celebrate } from './celebrate.js';
-import { fill, h, icon, linkText } from './dom.js';
+import { clickedBackdrop, fill, h, icon, isTouch, linkText } from './dom.js';
 import { closePopover, menuButtonAttrs, openPopover } from './popover.js';
 import { fieldTag } from './task-list.js';
 
@@ -18,14 +18,16 @@ export function openTaskPanel(dialog, ctx, taskId) {
   build(dialog, ctx);
   if (!dialog.open) {
     dialog.showModal();
-    // Close when clicking the dimmed backdrop.
+    // Close when clicking the dimmed backdrop. (Block body on purpose: an on-handler that
+    // returns false would cancel every click inside.)
     dialog.onclick = (event) => {
-      // (Block body on purpose: an on-handler that returns false would cancel every click inside.)
-      if (event.target === dialog) dialog.close();
+      if (clickedBackdrop(event, dialog)) dialog.close();
     };
     dialog.onclose = () => delete dialog.dataset.taskId;
   }
-  /** @type {HTMLElement | null} */ (dialog.querySelector('.panel-title'))?.focus();
+  // The title is ready to type in, except on a touch screen, where that would bring up the
+  // keyboard every time a task is opened just to look at it (or to change a field).
+  if (!isTouch()) /** @type {HTMLElement | null} */ (dialog.querySelector('.panel-title'))?.focus();
 }
 
 /** Called after any data change: rebuild unless the change came from typing in the panel. */
@@ -308,75 +310,84 @@ function openFieldMenu(anchor, key, field, task, edit, ctx, refresh) {
     return true;
   };
 
-  const newItem = h(
-    'li',
-    { role: 'none' },
-    h(
-      'button',
+  const noun = field.name.toLowerCase();
+  const newButton = () =>
+    h('button', { type: 'button', role: 'menuitem', class: 'menu-new', onclick: startNew }, icon('plus', 14), `New ${noun}…`);
+  const newItem = h('li', { role: 'none' }, newButton());
+
+  /**
+   * "+ New …" turns into a text box with an Add button (Enter, or the keyboard's Go key on a
+   * phone, does the same). The new value is set on the task right away. A single-value field then
+   * closes the menu; a multiple-value one keeps it open with the new value ticked, to add more.
+   */
+  function startNew() {
+    const input = h('input', { name: 'label', 'aria-label': `New ${noun}`, placeholder: `New ${noun}…`, autocomplete: 'off', enterkeyhint: 'done' });
+    const form = h(
+      'form',
       {
-        type: 'button',
-        role: 'menuitem',
-        class: 'menu-new',
-        onclick: () => {
-          // The entry turns into a text box to name the new value.
-          const input = h('input', {
-            'aria-label': `New ${field.name.toLowerCase()}`,
-            placeholder: `New ${field.name.toLowerCase()}…`,
-            autocomplete: 'off',
-            onkeydown: (ev) => {
-              if (ev.key !== 'Enter' || ev.isComposing) return;
-              ev.preventDefault();
-              const label = input.value.trim();
-              if (!label) return;
-              save(
-                (data) => {
-                  const option = ensureOption(data, field.id, label);
-                  if (!option) return;
-                  if (multiple) toggleValue(data, task, field.id, option.id, true);
-                  else setValue(data, task, field.id, option.id);
-                },
-                { close: true },
-              );
-            },
-          });
-          fill(newItem, h('form', { class: 'menu-new-form', onsubmit: (e) => e.preventDefault() }, input));
+        class: 'menu-new-form',
+        onsubmit: (event) => {
+          event.preventDefault();
+          const label = input.value.trim();
+          if (!label) return input.focus();
+          /** @type {import('../model.js').Option | null} */
+          let created = null;
+          const mutate = (data) => {
+            created = ensureOption(data, field.id, label) ?? null;
+            if (!created) return;
+            if (multiple) toggleValue(data, task, field.id, created.id, true);
+            else setValue(data, task, field.id, created.id);
+          };
+          if (!multiple) return save(mutate, { close: true });
+          save(mutate);
+          if (created && !newItem.parentElement?.querySelector(`[data-option="${CSS.escape(created.id)}"]`)) {
+            chosen.add(created.id);
+            newItem.before(optionItem(created));
+          }
+          input.value = '';
           input.focus();
         },
       },
-      icon('plus', 14),
-      `New ${field.name.toLowerCase()}…`,
-    ),
-  );
+      input,
+      h('button', { type: 'submit', class: 'btn btn-sm primary' }, 'Add'),
+    );
+    fill(newItem, form);
+    input.focus();
+  }
+
+  /** One value in the menu: ticked when the task has it. */
+  const optionItem = (option) => {
+    const check = h('span', { class: 'menu-check' }, chosen.has(option.id) ? icon('check', 14) : null);
+    return h(
+      'li',
+      { role: 'none' },
+      h(
+        'button',
+        {
+          type: 'button',
+          role: multiple ? 'menuitemcheckbox' : 'menuitemradio',
+          'aria-checked': String(chosen.has(option.id)),
+          dataset: { option: option.id },
+          onclick: (event) => {
+            const on = pick(option.id);
+            if (!multiple) return;
+            event.currentTarget.setAttribute('aria-checked', String(on));
+            fill(check, on ? icon('check', 14) : null);
+          },
+        },
+        check,
+        h('span', { class: 'dot', style: { background: option.color } }),
+        option.label,
+      ),
+    );
+  };
 
   openPopover(anchor, key, [
     title,
     h(
       'ul',
       { class: 'menu field-menu', role: 'menu', 'aria-label': field.name },
-      field.options.map((option) => {
-        const check = h('span', { class: 'menu-check' }, chosen.has(option.id) ? icon('check', 14) : null);
-        return h(
-          'li',
-          { role: 'none' },
-          h(
-            'button',
-            {
-              type: 'button',
-              role: multiple ? 'menuitemcheckbox' : 'menuitemradio',
-              'aria-checked': String(chosen.has(option.id)),
-              onclick: (event) => {
-                const on = pick(option.id);
-                if (!multiple) return;
-                event.currentTarget.setAttribute('aria-checked', String(on));
-                fill(check, on ? icon('check', 14) : null);
-              },
-            },
-            check,
-            h('span', { class: 'dot', style: { background: option.color } }),
-            option.label,
-          ),
-        );
-      }),
+      field.options.map(optionItem),
       newItem,
       chosen.size > 0 &&
         !multiple &&

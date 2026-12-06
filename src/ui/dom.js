@@ -5,6 +5,18 @@ import { splitLinks } from '../links.js';
 export const isTouch = () => typeof matchMedia === 'function' && matchMedia('(hover: none)').matches;
 
 /**
+ * True for a click on a modal dialog's dimmed backdrop. A click on empty space inside the dialog
+ * also targets the dialog itself, so the position decides: on a phone, where the panel fills the
+ * screen, there's no backdrop and a tap on a blank spot no longer closes it.
+ * @param {MouseEvent} event @param {HTMLDialogElement} dialog
+ */
+export function clickedBackdrop(event, dialog) {
+  if (event.target !== dialog) return false;
+  const r = dialog.getBoundingClientRect();
+  return event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom;
+}
+
+/**
  * Creates an element. Attributes starting with "on" become event listeners;
  * `class`, `dataset`, `style` and boolean attributes are handled.
  * @param {string} tag

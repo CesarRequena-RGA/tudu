@@ -45,6 +45,16 @@ export function openPopover(anchor, key, children, align = 'left') {
       setExpanded(openKey, false);
       openKey = '';
     });
+    // A tap on the dimmed page above a sheet only closes the sheet: it shouldn't also land on
+    // what's underneath (focusing a text box there would bring up the phone's keyboard).
+    // (The dimmed area doesn't take the tap itself: it goes to whatever is under it.)
+    document.addEventListener('pointerdown', (event) => {
+      if (!el.classList.contains('sheet') || !el.matches(':popover-open') || el.contains(/** @type {Node} */ (event.target))) return;
+      event.preventDefault();
+      window.addEventListener('click', swallowClick, { capture: true, once: true });
+      setTimeout(() => window.removeEventListener('click', swallowClick, { capture: true }), 500);
+      el.hidePopover();
+    }, true);
     // After it has closed (toggle fires asynchronously), return it to <body>.
     el.addEventListener('toggle', (event) => {
       if (/** @type {ToggleEvent} */ (event).newState === 'closed') park(el);
@@ -82,6 +92,12 @@ export function openPopover(anchor, key, children, align = 'left') {
   // before you've picked anything. Tapping the box still opens it.
   const first = sheet ? 'button[aria-checked="true"], button, input[type="checkbox"]' : 'input, button[aria-checked="true"], button';
   /** @type {HTMLElement | null} */ (el.querySelector(first))?.focus();
+}
+
+/** @param {Event} event */
+function swallowClick(event) {
+  event.preventDefault();
+  event.stopPropagation();
 }
 
 let lifting = false;

@@ -2625,8 +2625,10 @@ dialog::backdrop {
   .brand-name {
     display: none;
   }
+  /* Search sits on the bottom edge here, so it gets the same room the top row has. */
   .appbar {
     column-gap: 8px;
+    padding-bottom: 10px;
   }
   .appbar-end {
     display: contents;

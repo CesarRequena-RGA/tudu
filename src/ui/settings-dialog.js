@@ -267,7 +267,7 @@ function importPicker(ctx) {
 /** iPhone or iPad (iPadOS reports itself as a Mac, but with touch). */
 const isAppleMobile = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 /** Opened from the Home Screen (or installed as an app), where Safari keeps the data. */
-const isInstalled = () => matchMedia('(display-mode: standalone)').matches || /** @type {any} */ (navigator).standalone === true;
+export const isInstalled = () => matchMedia('(display-mode: standalone)').matches || /** @type {any} */ (navigator).standalone === true;
 
 /** @param {HTMLElement} panel */
 function renderStoragePane(panel, ctx) {

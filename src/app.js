@@ -10,7 +10,7 @@ import { setupSwipe } from './ui/swipe.js';
 import { folderSupported } from './storage.js';
 import { setupQuickAdd } from './ui/quick-add.js';
 import { renderAppbarActions, renderBanner, renderSideSwitch, renderViewTitle } from './ui/appbar.js';
-import { openSettings, refreshSettings } from './ui/settings-dialog.js';
+import { isInstalled, openSettings, refreshSettings } from './ui/settings-dialog.js';
 import { openTaskPanel, refreshTaskPanel } from './ui/task-panel.js';
 import { renderTasks } from './ui/task-list.js';
 import { createNote, renderNotes } from './ui/note-list.js';
@@ -181,7 +181,8 @@ function render() {
   const mark = focusMark();
   const name = ctx.activeView().name;
   const notes = ui.side === 'notes';
-  document.title = `${name} · TuDú`;
+  // An installed app's window already shows "TuDú - " before the title.
+  document.title = isInstalled() ? name : `${name} · TuDú`;
   document.body.dataset.side = ui.side;
   renderViewTitle($('view-title'), ctx);
   const input = /** @type {HTMLInputElement} */ ($('quick-add-input'));

@@ -732,7 +732,7 @@ textarea:focus {
   color: var(--border);
   font-size: 12px;
 }
-/* Display settings (Group, List/Board): quiet, so they don't compete with filters. */
+/* Display settings (Filters, Group, List/Board): quiet, no outline until hovered. */
 .quiet-btn {
   display: inline-flex;
   align-items: center;
@@ -983,9 +983,6 @@ kbd {
 }
 .chip-btn.active .chip-value {
   color: var(--accent);
-}
-.filters-btn {
-  padding: 0 10px;
 }
 .filter-count {
   display: inline-grid;

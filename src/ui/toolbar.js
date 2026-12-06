@@ -64,7 +64,7 @@ export function renderFilters(el, ctx) {
       'button',
       {
         type: 'button',
-        class: `chip-btn filters-btn${count ? ' active' : ''}`,
+        class: `quiet-btn filters-btn${count ? ' active' : ''}`,
         ...menuButtonAttrs('filters'),
         'aria-label': count ? `Filters, ${count} active` : 'Filters',
         'data-tip': count ? `Filters · ${count} active` : 'Filters',

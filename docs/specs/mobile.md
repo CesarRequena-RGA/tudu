@@ -17,9 +17,9 @@ which includes tablets and phones held sideways, whatever their width.
   shortcut toggles, note pin and delete) are always visible, and the `/`, `q` and `n` key hints
   are hidden. Text that mentions keys says "tap" instead.
 - **Touch targets** are at least 24×24px (WCAG 2.2 AA) and about 36–44px where there's room:
-  checkboxes, the Tasks/Notes switch, header controls, Save view / Reset and icon buttons.
-- **Top bar at 320px:** the logo, the Tasks/Notes switch and Settings stay on one line (the
-  switch drops its icons below 360px).
+  checkboxes, the Tasks/Notes tabs, header controls, Save view / Reset and icon buttons.
+- **Top bar at 320px:** search and Settings on one line; the Tasks/Notes tabs (the dog in the
+  selected one) on a line of their own below, hanging from the bar's edge.
 - **Add button:** on a phone, once the "Add a task" / "New note" box has scrolled away, a round
   **+** button appears at the bottom right. It jumps back to the box and puts the cursor in it.
 - **Swipe a task (list, touch):** right marks it done (or not done), left deletes it with Undo.
@@ -60,7 +60,7 @@ which includes tablets and phones held sideways, whatever their width.
 1. At 390×844 with touch, opening a task: the panel's left edge is at x = 0.
 2. At 844×390 with touch: delete, drag handle and shortcuts are visible on rows; no `/` or `q`.
 3. At 390px with touch: checkbox, switch and header controls measure at least 24×24.
-4. At 320px: the settings button is on the same line as the logo.
+4. At 320px: the settings button is on the same line as search, and the tabs on the next one.
 5. At 390px, scrolling the list past the quick-add box shows the + button; tapping it focuses the
    box. The button is hidden while the box is visible and on screens wider than 640px.
 6. Swiping a list row right by more than ~35% of its width completes it (Undo in the toast);

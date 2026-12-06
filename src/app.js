@@ -169,10 +169,10 @@ function focusMark() {
   if (!el || el === document.body) return null;
   const row = /** @type {HTMLElement | null} */ (el.closest('[data-id]'));
   if (el.closest('#view-title')) return '#view-title .view-picker';
-  for (const cls of ['note-pin', 'note-title', 'task-title', 'seg-btn']) {
+  if (el.closest('#side-switch')) return '#side-switch [aria-selected="true"]';
+  for (const cls of ['note-pin', 'note-title', 'task-title']) {
     if (!el.classList.contains(cls)) continue;
     if (row && el.closest('#tasks')) return `#tasks [data-id="${CSS.escape(row.dataset.id ?? '')}"] .${cls}`;
-    if (el.closest('.side-switch')) return '.side-switch [aria-pressed="true"]';
   }
   return null;
 }
@@ -275,9 +275,6 @@ fab.addEventListener('click', () => {
 // (Settings › Storage says so).
 if (!folderSupported) navigator.storage?.persist?.().catch(() => {});
 
-// The logo opens Settings › About (who made TuDú, links, keyboard shortcuts).
-$('brand').addEventListener('click', () => ctx.openSettings('about'));
-
 // ---- Search ----------------------------------------------------------------
 
 const search = /** @type {HTMLInputElement} */ ($('search'));
@@ -300,17 +297,25 @@ document.addEventListener('keydown', (event) => {
     search.dispatchEvent(new Event('input'));
     return;
   }
+  // Nothing below acts behind an open dialog (Settings…), where its effect couldn't be seen.
+  if (typing || document.querySelector('dialog[open]')) return;
+  const key = event.key.toLowerCase(); // Caps Lock and Shift still count.
   // ⌘Z / Ctrl+Z outside a text field: the latest Undo (delete, complete, created tasks).
-  if (!typing && lastUndo && (event.metaKey || event.ctrlKey) && !event.shiftKey && event.key.toLowerCase() === 'z') {
+  if (lastUndo && (event.metaKey || event.ctrlKey) && !event.shiftKey && key === 'z') {
     event.preventDefault();
     lastUndo();
     return;
   }
-  if (typing || event.metaKey || event.ctrlKey || event.altKey || document.querySelector('dialog[open]')) return;
-  if (event.key === 'q' || event.key === 'n') {
+  if (event.metaKey || event.ctrlKey || event.altKey) return;
+  // q is always a task and n always a note, switching sides when needed.
+  if (key === 'q') {
     event.preventDefault();
-    if (ui.side === 'notes') ctx.createNote();
-    else $('quick-add-input').focus();
+    ctx.setSide('tasks');
+    $('quick-add-input').focus();
+  } else if (key === 'n') {
+    event.preventDefault();
+    ctx.setSide('notes');
+    ctx.createNote();
   } else if (event.key === '/') {
     event.preventDefault();
     search.focus();

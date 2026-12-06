@@ -2,7 +2,8 @@
 // src/theme-boot.js applies it on load.
 
 const KEY = 'simple-todo:theme';
-const COLORS = { light: '#ffffff', dark: '#1e1e1e' };
+// The browser/OS window colour matches the top bar (--bg-side).
+const COLORS = { light: '#fcfaf8', dark: '#262626' };
 
 /** @typedef {'system' | 'light' | 'dark'} Theme */
 

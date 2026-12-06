@@ -29,7 +29,7 @@ damaging a file another app owns. Recovery is the user's folder backups (Time Ma
 
 ### Sides and list
 
-1. When the user clicks **Notes** in the sidebar's Tasks | Notes switch, the main area lists notes,
+1. When the user clicks the **Notes** tab (the Tasks | Notes switch; it was in the sidebar), the main area lists notes,
    the title reads "All notes", quick add says "New note…", and "Show completed tasks" is hidden.
    Switching back restores the tasks view, filters and layout exactly as they were.
 2. The notes side has its own saved views: "Save view" on the notes side creates a view that only

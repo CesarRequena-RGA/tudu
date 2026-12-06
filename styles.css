@@ -288,16 +288,17 @@ textarea:focus {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 16px;
-  padding: 6px clamp(16px, 3vw, 24px);
+  /* More room above than below: the tabs hang from the bottom edge. */
+  padding: 10px clamp(16px, 3vw, 24px) 6px;
   border-bottom: 1px solid var(--border);
+  /* A shade off the page, like a browser's tab strip: the selected tab is page colour, so it
+     reads as opening onto the page. */
+  background: var(--bg-side);
+}
+/* On the tinted bar, search is a page-coloured field with a hairline edge. */
+.appbar .search input:not(:focus) {
   background: var(--bg);
-}
-.brand {
-  display: flex;
-  align-items: center;
-}
-.brand img {
-  filter: var(--logo-edge);
+  border-color: var(--border);
 }
 .appbar-end {
   display: flex;
@@ -312,6 +313,105 @@ textarea:focus {
   right: 0;
   transform: none;
 }
+/* Tasks | Notes: tabs hanging from the bar's bottom edge, like a browser's. The selected one
+   opens onto the page: the bar's line runs into it through two curved feet. The other is quiet
+   text; both share the same text line. */
+#side-switch {
+  align-self: flex-end;
+  /* Down through the bar's padding and line, so the selected tab sits on the page. */
+  margin: 0 0 -7px 4px;
+}
+.side-tabs {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+.side-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  margin-bottom: 5px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.side-tab:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.side-tab[aria-selected='true'] {
+  z-index: 1;
+  height: 42px;
+  margin-bottom: 0;
+  border-color: var(--border) var(--border) var(--bg);
+  border-radius: 10px 10px 0 0;
+  background: var(--bg);
+  color: var(--text);
+}
+/* The dog from the logo is the selected tab's icon. Switching, it hops in from the other tab. */
+.tab-dog {
+  width: 32px;
+  height: 32px;
+  margin: -4px -2px -2px -6px;
+  filter: var(--logo-edge);
+}
+.tab-dog.hop {
+  animation: tab-dog-hop 0.45s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+@keyframes tab-dog-hop {
+  0% {
+    transform: translate(var(--from), 2px) scale(0.8);
+  }
+  55% {
+    transform: translate(0, -8px);
+  }
+  100% {
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tab-dog.hop {
+    animation: none;
+  }
+}
+/* The feet: a square at each bottom corner, over the tab's own side line and the bar's line.
+   A 1px ring centred on both lines carries the side line round into the bar's; below and inside
+   it is page colour, hiding the last stretch of the side line so the two never cross. Each foot
+   reaches 1px into the tab, so a tab of fractional width can't leave a sliver of side line. */
+.side-tab[aria-selected='true']::before,
+.side-tab[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  bottom: -1px;
+  width: 12px;
+  height: 11px;
+  pointer-events: none;
+  --foot: transparent 9.9px, var(--border) 10.1px 10.9px, var(--bg) 11.1px;
+}
+.side-tab[aria-selected='true']::before {
+  left: -11px;
+  background:
+    radial-gradient(circle at 0 0, var(--foot)) left top / 11px 11px no-repeat,
+    linear-gradient(var(--bg), var(--bg)) right top / 1px 100% no-repeat;
+}
+.side-tab[aria-selected='true']::after {
+  right: -11px;
+  background:
+    radial-gradient(circle at 100% 0, var(--foot)) right top / 11px 11px no-repeat,
+    linear-gradient(var(--bg), var(--bg)) left top / 1px 100% no-repeat;
+}
+.side-tab .count {
+  margin-left: 2px;
+}
+
 /* Storage tones: green saved, amber only in the browser / needs access, red error. */
 .status-ok {
   background: var(--success);
@@ -359,17 +459,6 @@ textarea:focus {
   margin-left: 6px;
   border: 0;
   vertical-align: 1px;
-}
-.brand {
-  border: 0;
-  border-radius: var(--control-r);
-  padding: 2px;
-  margin-left: -2px;
-  background: none;
-  color: inherit;
-}
-.brand:hover {
-  background: var(--bg-hover);
 }
 
 /* ---- Settings: tabs over one panel ---- */
@@ -2627,20 +2716,21 @@ dialog::backdrop {
   body:has(dialog[open]:modal) {
     overflow: hidden;
   }
-  /* Search sits on the bottom edge here, so it gets the same room the top row has. */
+  /* The logo, search taking the room between, Settings; the tabs on a line of their own below,
+     still hanging from the bar's edge. */
   .appbar {
     column-gap: 8px;
-    padding-bottom: 10px;
   }
   .appbar-end {
-    display: contents;
+    flex: 1;
   }
   .appbar .search {
+    flex: 1 1 auto;
+  }
+  #side-switch {
     order: 3;
     flex: 1 1 100%;
-  }
-  #appbar-actions {
-    margin-left: auto;
+    margin-left: 0;
   }
   /* No gutter for the handle on a narrow window: it sits in the row. */
   .list .drag-handle {
@@ -2725,17 +2815,6 @@ dialog::backdrop {
   }
   .check.small::before {
     inset: -6px;
-  }
-}
-
-/* ---------- Very narrow phones (iPhone SE, zoomed display) ---------- */
-@media (max-width: 360px) {
-  /* The Tasks/Notes switch drops its icons so Settings stays on the logo's line. */
-  .side-switch .seg-btn > .icon {
-    display: none;
-  }
-  .side-switch .seg-btn {
-    padding: 0 10px;
   }
 }
 
@@ -2896,10 +2975,6 @@ dialog::backdrop {
 }
 
 /* ---------- Notes ---------- */
-/* Tasks | Notes switch in the top bar. */
-.side-switch .count {
-  margin-left: 2px;
-}
 
 .note {
   border-bottom: 1px solid var(--border);

@@ -1,4 +1,4 @@
-// The top bar and the view title: Tasks | Notes switch, the views menu ("All tasks ▾"), Settings
+// The top bar with the Tasks | Notes tabs (the dog sits in the selected one), the view title: the views menu ("All tasks ▾"), Settings
 // (with a dot when the data needs a folder), and the folder banner.
 
 import { removeView } from '../model.js';
@@ -8,15 +8,45 @@ import { fill, h, icon } from './dom.js';
 import { storageLabel, storageNeedsAttention, storageTone } from './settings-dialog.js';
 import { closePopover, menuButtonAttrs, openPopover } from './popover.js';
 
-/** Tasks | Notes: each side keeps its own view, filters and layout. @param {HTMLElement} el */
+/**
+ * Tasks | Notes as tabs hanging from the top bar's bottom edge: each side keeps its own view, filters
+ * and layout. Just the words; the dog from the logo sits in the selected tab and hops across when
+ * you switch.
+ * Tabs pattern: the selected tab is the one Tab reaches, ←/→ (Home/End) switch sides.
+ * @param {HTMLElement} el
+ */
 export function renderSideSwitch(el, ctx) {
   const { store, ui } = ctx;
   const today = ctx.today();
-  const button = (side, label, iconName, total) =>
+  // Hop only when the side changed, not on every re-render (a task ticked, a note saved…).
+  const hop = shownSide !== null && shownSide !== ui.side;
+  shownSide = ui.side;
+  const sides = /** @type {const} */ (['tasks', 'notes']);
+  const go = (side) => {
+    ctx.setSide(side);
+    /** @type {HTMLElement | null} */ (el.querySelector('[aria-selected="true"]'))?.focus();
+  };
+  const onkeydown = (event) => {
+    const i = sides.indexOf(ui.side);
+    const next = { ArrowRight: sides[(i + 1) % 2], ArrowLeft: sides[(i + 1) % 2], Home: sides[0], End: sides[1] }[event.key];
+    if (!next) return;
+    event.preventDefault();
+    go(next);
+  };
+  const tab = (side, label, total) =>
     h(
       'button',
-      { type: 'button', class: 'seg-btn', 'aria-pressed': String(ui.side === side), onclick: () => ctx.setSide(side) },
-      icon(iconName, 16),
+      {
+        type: 'button',
+        role: 'tab',
+        class: 'side-tab',
+        'aria-selected': String(ui.side === side),
+        tabindex: ui.side === side ? '0' : '-1',
+        onclick: () => go(side),
+        onkeydown,
+      },
+      ui.side === side &&
+        h('img', { class: `tab-dog${hop ? ' hop' : ''}`, src: 'icons/brand.png', alt: '', width: '32', height: '32', style: { '--from': side === 'notes' ? '-28px' : '28px' } }),
       h('span', { class: 'side-label' }, label),
       total > 0 && h('span', { class: 'count' }, total, h('span', { class: 'visually-hidden' }, side === 'tasks' ? ' open tasks' : ' notes')),
     );
@@ -24,12 +54,15 @@ export function renderSideSwitch(el, ctx) {
   fill(el,
     h(
       'div',
-      { class: 'seg side-switch', role: 'group', 'aria-label': 'Tasks or notes' },
-      button('tasks', 'Tasks', 'check', countTasks(store.data, all('tasks'), today)),
-      button('notes', 'Notes', 'note', store.data.notes.length),
+      { class: 'side-tabs', role: 'tablist', 'aria-label': 'Tasks or notes' },
+      tab('tasks', 'Tasks', countTasks(store.data, all('tasks'), today)),
+      tab('notes', 'Notes', store.data.notes.length),
     ),
   );
 }
+
+/** @type {string | null} Side the tabs last showed, so the dog hops only on a real switch. */
+let shownSide = null;
 
 /** The view's name as a button that opens the list of views. @param {HTMLElement} el */
 export function renderViewTitle(el, ctx) {

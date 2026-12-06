@@ -7,9 +7,10 @@ Status: implemented on feat/lean-ui · 2026-12-05
 Less chrome around the tasks, with **no feature lost**. Chosen from the design exploration
 (proposals C and D, with A's one-line rows):
 
-- **No sidebar, no menu.** A slim top bar holds the logo (opens About), the Tasks | Notes switch,
-  search and Settings. Views are picked from the
-  title ("All tasks ▾"). Everything occasional lives in **Settings**, in tabs: Fields & tags (where it
+- **No sidebar, no menu.** A slim top bar holds the Tasks | Notes tabs, search and Settings. The
+  tabs hang from the bar's bottom edge like a browser's: the selected one opens onto the page, and
+  the dog from the logo is its icon, hopping across when you switch (2026-12-05, chosen from eight
+  switch ideas). About, which the logo used to open, is in Settings › About. Views are picked from the title ("All tasks ▾"). Everything occasional lives in **Settings**, in tabs: Fields & tags (where it
   opens), Storage & backup, AI assistant, About. When the data isn't safe in a folder (only in this
   browser, the folder needs a click, or saving failed), a dot on Settings (amber, or red for an
   error) asks for attention and Settings opens on Storage & backup, whose tab carries the same dot.
@@ -31,7 +32,7 @@ Every item below must still work after the change (acceptance criteria).
 
 | Today | After |
 |---|---|
-| Sidebar: Tasks \| Notes switch with counts | Top bar, same counts |
+| Sidebar: Tasks \| Notes switch with counts | Tabs in the top bar, same counts; ←/→ switch sides from the keyboard |
 | Sidebar: All tasks / All notes, with count | Title menu ("All tasks ▾"), with counts |
 | Sidebar: My views (select, count, delete with confirm, empty hint) | Title menu: same rows, delete button per view, same hint when empty |
 | Sidebar: Show completed tasks (Tasks only) | Filters menu, a switch at the top (Tasks side) |

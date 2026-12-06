@@ -295,9 +295,6 @@ textarea:focus {
 .brand {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-weight: 700;
-  font-size: 15px;
 }
 .brand img {
   filter: var(--logo-edge);
@@ -366,7 +363,7 @@ textarea:focus {
 .brand {
   border: 0;
   border-radius: var(--control-r);
-  padding: 2px 6px 2px 2px;
+  padding: 2px;
   margin-left: -2px;
   background: none;
   color: inherit;
@@ -2620,10 +2617,6 @@ dialog::backdrop {
   /* Behind an open panel or Settings, the list stays put. */
   body:has(dialog[open]:modal) {
     overflow: hidden;
-  }
-  /* The top bar keeps the logo, the switch and the menu on one line; search gets its own. */
-  .brand-name {
-    display: none;
   }
   /* Search sits on the bottom edge here, so it gets the same room the top row has. */
   .appbar {

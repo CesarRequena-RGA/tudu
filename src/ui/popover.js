@@ -59,6 +59,10 @@ export function openPopover(anchor, key, children, align = 'left') {
   }
 
   if (el.matches(':popover-open')) el.hidePopover();
+  // On a phone the menu is a sheet along the bottom edge (styles: .popover.sheet), within reach
+  // of a thumb and wide enough to tap; elsewhere it hangs from its button.
+  const sheet = matchMedia('(max-width: 640px)').matches;
+  el.classList.toggle('sheet', sheet);
   // A modal dialog makes everything outside it inert, so the popover has to live inside the open
   // dialog while one is shown (e.g. Fields & tags), and back in <body> otherwise.
   const host = document.querySelector('dialog[open]:modal') ?? document.body;
@@ -67,6 +71,39 @@ export function openPopover(anchor, key, children, align = 'left') {
   el.showPopover();
   openKey = key;
   setExpanded(key, true);
+  if (sheet) {
+    el.style.top = el.style.left = '';
+    liftAboveKeyboard(el);
+  } else {
+    el.style.bottom = '';
+    place(el, anchor, align);
+  }
+  // A sheet doesn't focus a text box by itself: the phone's keyboard would cover half the screen
+  // before you've picked anything. Tapping the box still opens it.
+  const first = sheet ? 'button[aria-checked="true"], button, input[type="checkbox"]' : 'input, button[aria-checked="true"], button';
+  /** @type {HTMLElement | null} */ (el.querySelector(first))?.focus();
+}
+
+let lifting = false;
+/**
+ * Keeps a sheet above the on-screen keyboard: iOS lays it over the page without resizing it, so a
+ * sheet pinned to the bottom would end up behind the keyboard while you type in it.
+ */
+function liftAboveKeyboard(el) {
+  const vv = window.visualViewport;
+  if (!vv) return;
+  const lift = () => {
+    el.style.bottom = el.classList.contains('sheet') ? `${Math.max(0, window.innerHeight - vv.height - vv.offsetTop)}px` : '';
+  };
+  lift();
+  if (lifting) return;
+  lifting = true;
+  vv.addEventListener('resize', lift);
+  vv.addEventListener('scroll', lift);
+}
+
+/** Puts the popover under its button, or above it when there isn't room below. */
+function place(el, anchor, align) {
   const rect = anchor.getBoundingClientRect();
   const width = el.offsetWidth;
   const left = align === 'right' ? rect.right - width : rect.left;
@@ -77,5 +114,4 @@ export function openPopover(anchor, key, children, align = 'left') {
   const top = below + height <= window.innerHeight - 8 || above < 8 ? below : above;
   el.style.top = `${Math.max(8, top)}px`;
   el.style.left = `${Math.max(8, Math.min(left, window.innerWidth - width - 8))}px`;
-  /** @type {HTMLElement | null} */ (el.querySelector('input, button[aria-checked="true"], button'))?.focus();
 }

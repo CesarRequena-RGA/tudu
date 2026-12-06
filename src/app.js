@@ -6,6 +6,8 @@ import { viewsOf } from './query.js';
 import { createStore } from './store.js';
 import { fill } from './ui/dom.js';
 import { setupDrag } from './ui/drag.js';
+import { setupSwipe } from './ui/swipe.js';
+import { folderSupported } from './storage.js';
 import { setupQuickAdd } from './ui/quick-add.js';
 import { renderAppbarActions, renderBanner, renderSideSwitch, renderViewTitle } from './ui/appbar.js';
 import { openSettings, refreshSettings } from './ui/settings-dialog.js';
@@ -187,6 +189,7 @@ function render() {
   input.setAttribute('aria-describedby', notes ? 'quick-add-hint-notes' : 'quick-add-hint');
   $('quick-add-key').textContent = notes ? 'n' : 'q';
   $('quick-add-label').textContent = notes ? 'Add a note' : 'Add a task';
+  $('fab').setAttribute('aria-label', notes ? 'New note' : 'Add a task');
   $('quick-add-hint').hidden = notes;
   $('quick-add-hint-notes').hidden = !notes;
   $('search-label').textContent = notes ? 'Search notes' : 'Search tasks';
@@ -251,6 +254,26 @@ function toast(message, action) {
 setupQuickAdd(/** @type {HTMLFormElement} */ ($('quick-add')), /** @type {HTMLInputElement} */ ($('quick-add-input')), ctx);
 
 setupDrag($('tasks'), ctx);
+setupSwipe($('tasks'));
+
+// ---- "+" button (phone) --------------------------------------------------
+// Once the quick-add box has scrolled away, a round + at the bottom right brings it back.
+// It only shows on a phone (styles: .fab.show).
+
+const fab = $('fab');
+const quickAddForm = $('quick-add');
+new IntersectionObserver(([entry]) => fab.classList.toggle('show', !entry.isIntersecting)).observe(quickAddForm);
+fab.addEventListener('click', () => {
+  // Focus inside the tap itself: iOS only opens the keyboard for a focus a tap caused.
+  $('quick-add-input').focus({ preventScroll: true });
+  const smooth = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  quickAddForm.scrollIntoView({ block: 'center', behavior: smooth ? 'smooth' : 'auto' });
+});
+
+// Without a folder (iPhone, iPad, Firefox…) the browser is the only copy: ask it not to clear
+// it when space runs low. Safari still may for a site that isn't on the Home Screen
+// (Settings › Storage says so).
+if (!folderSupported) navigator.storage?.persist?.().catch(() => {});
 
 // The logo opens Settings › About (who made TuDú, links, keyboard shortcuts).
 $('brand').addEventListener('click', () => ctx.openSettings('about'));

@@ -375,6 +375,8 @@ textarea:focus {
 #settings-dialog {
   width: min(780px, calc(100vw - 32px));
   height: min(640px, calc(100vh - 64px));
+  /* dvh: Safari's toolbar doesn't count, so the bottom isn't hidden behind it. */
+  height: min(640px, calc(100dvh - 64px));
   padding: 0;
   overflow: hidden;
   display: none;
@@ -456,6 +458,9 @@ textarea:focus {
 }
 .settings-section > p {
   margin-bottom: 10px;
+}
+.storage-ios {
+  margin-top: 12px;
 }
 .storage-card {
   display: flex;
@@ -1189,6 +1194,10 @@ kbd {
 .quick-add input:placeholder-shown ~ #quick-add-submit {
   display: none;
 }
+/* Under the shortcut hint (one line), not over it: the hint is worth reading while picking. */
+.quick-add .suggestions {
+  top: calc(100% + 22px);
+}
 .suggestions {
   position: absolute;
   top: calc(100% + 4px);
@@ -1775,6 +1784,9 @@ dialog::backdrop {
   margin: 0 0 0 auto;
   width: min(480px, 100vw);
   height: 100%;
+  /* The browser caps modal dialogs a little narrower than the window; on a phone the panel
+     should cover the whole screen, not leave a strip of the list beside it. */
+  max-width: none;
   max-height: none;
   padding: 16px 20px 32px;
   overflow-y: auto;
@@ -1782,6 +1794,7 @@ dialog::backdrop {
 .modal {
   width: min(560px, calc(100vw - 32px));
   max-height: calc(100vh - 64px);
+  max-height: calc(100dvh - 64px);
   padding: 16px 20px 24px;
   border-radius: 12px;
   overflow-y: auto;
@@ -2457,6 +2470,7 @@ dialog::backdrop {
 }
 .popover:has(.emoji-picker) {
   max-height: calc(100vh - 16px);
+  max-height: calc(100dvh - 16px);
 }
 .emoji-search {
   display: block;
@@ -2549,7 +2563,10 @@ dialog::backdrop {
   position: fixed;
   z-index: 60; /* above the celebrations, so Undo stays visible */
   left: 50%;
-  bottom: 24px;
+  bottom: calc(24px + env(safe-area-inset-bottom));
+  /* Its own width: left: 50% alone would cap it at half the window, wrapping short messages. */
+  width: max-content;
+  max-width: calc(100vw - 32px);
   display: flex;
   align-items: center;
   gap: 16px;
@@ -2582,6 +2599,27 @@ dialog::backdrop {
     position: static;
     padding-top: 16px;
   }
+  /* …and the page itself scrolls, not an inner box: Safari can then tuck its toolbars away as
+     you scroll, and tapping the status bar jumps back to the top. */
+  html,
+  body {
+    height: auto;
+  }
+  body {
+    overflow: visible;
+  }
+  .app {
+    height: auto;
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
+  .main {
+    overflow: visible;
+  }
+  /* Behind an open panel or Settings, the list stays put. */
+  body:has(dialog[open]:modal) {
+    overflow: hidden;
+  }
   /* The top bar keeps the logo, the switch and the menu on one line; search gets its own. */
   .brand-name {
     display: none;
@@ -2599,12 +2637,30 @@ dialog::backdrop {
   #appbar-actions {
     margin-left: auto;
   }
-  /* No keyboard shortcut hints on a phone. */
+  /* No gutter for the handle on a narrow window: it sits in the row. */
+  .list .drag-handle {
+    position: static;
+    margin: -2px -6px 0 -6px;
+  }
+}
+
+/* ---------- Touch (no hover), at any width: tablets and phones held sideways too ---------- */
+/* Wording that depends on the pointer: "Click" with a mouse, "Tap" on touch. */
+.touch-only {
+  display: none;
+}
+@media (hover: none) {
+  /* No keyboard shortcut hints. */
   .search kbd,
-  .quick-add kbd {
+  .quick-add kbd,
+  .kbd-only,
+  .mouse-only {
     display: none;
   }
-
+  .touch-only {
+    display: inline;
+  }
+  /* What a mouse reveals on hover is always there. */
   .task-delete,
   .drag-handle {
     opacity: 1;
@@ -2612,10 +2668,206 @@ dialog::backdrop {
   .task-shortcut {
     display: inline-grid !important;
   }
-  /* No gutter for the handle on a phone: it sits in the row, always visible. */
-  .list .drag-handle {
-    position: static;
-    margin: -2px -6px 0 -6px;
+  /* A long press picks a task up, so iOS shouldn't open its callout or select text. */
+  .task-row {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+  }
+}
+
+/* ---------- Phone + touch: rows lean on gestures (src/ui/swipe.js, src/ui/drag.js) ---------- */
+@media (hover: none) and (max-width: 640px) {
+  /* Delete moves to a swipe left (and the task panel); the row gets its width back. */
+  .list .task-row > .task-delete {
+    display: none;
+  }
+  /* Press and hold picks a task up, so the handle leaves the row. It still comes back when it
+     gets keyboard focus, for its arrow-key moves. */
+  .list .drag-handle:not(:focus-visible) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  /* Vertical swipes scroll the page; horizontal ones are ours. */
+  .list .task {
+    touch-action: pan-y;
+  }
+}
+
+/* ---------- Touch targets (WCAG 2.2 AA: at least 24×24; ~40 where there's room) ---------- */
+@media (pointer: coarse) {
+  :root {
+    --control-h: 40px;
+  }
+  .icon-btn {
+    width: 36px;
+    height: 36px;
+  }
+  .quiet-link {
+    padding: 8px 6px;
+  }
+  /* The round checkbox keeps its look; an invisible margin around it takes the tap. */
+  .check {
+    position: relative;
+  }
+  .check::before {
+    content: '';
+    position: absolute;
+    inset: -10px -8px;
+  }
+  .check.small::before {
+    inset: -6px;
+  }
+}
+
+/* ---------- Very narrow phones (iPhone SE, zoomed display) ---------- */
+@media (max-width: 360px) {
+  /* The Tasks/Notes switch drops its icons so Settings stays on the logo's line. */
+  .side-switch .seg-btn > .icon {
+    display: none;
+  }
+  .side-switch .seg-btn {
+    padding: 0 10px;
+  }
+}
+
+/* ---------- Swipe a task row (src/ui/swipe.js) ---------- */
+/* While swiping, the row slides over a colored strip that names the action. */
+.task[data-swipe] {
+  background: var(--swipe-bg);
+}
+.task[data-swipe='done'] {
+  --swipe-bg: var(--success);
+}
+.task[data-swipe='delete'] {
+  --swipe-bg: var(--danger);
+}
+.task[data-swipe]::before {
+  content: attr(data-swipe-label);
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 16px;
+  color: #fff;
+  font-weight: 600;
+}
+.task[data-swipe='delete']::before {
+  justify-content: flex-end;
+}
+.task[data-swipe] > .task-row,
+.task[data-swipe] > .subtasks {
+  position: relative;
+  background: var(--bg);
+}
+.task > .task-row.swipe-back {
+  transition: transform 0.2s ease-out;
+}
+
+/* ---------- "+" button (phone): back to the quick-add box once it has scrolled away ---------- */
+.fab {
+  position: fixed;
+  right: 16px;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  z-index: 40;
+  display: none;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-text);
+  box-shadow: var(--shadow);
+}
+.fab .icon {
+  stroke-width: 2.4;
+}
+@media (max-width: 640px) {
+  .fab.show {
+    display: grid;
+  }
+  /* The Undo toast sits above it. */
+  body:has(.fab.show) .toast {
+    bottom: calc(88px + env(safe-area-inset-bottom));
+  }
+}
+
+/* ---------- Menus as a bottom sheet (phone; src/ui/popover.js) ---------- */
+.popover.sheet {
+  inset: auto 0 0 0;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  max-height: 75dvh;
+  padding: 8px 8px calc(12px + env(safe-area-inset-bottom));
+  border-width: 1px 0 0;
+  border-radius: 14px 14px 0 0;
+  font-size: 15px;
+}
+.popover.sheet::backdrop {
+  background: rgb(0 0 0 / 0.3);
+}
+/* Menus sized for a desktop popover take the sheet's width instead. */
+.popover.sheet > * {
+  width: auto;
+  max-width: none;
+}
+.popover.sheet .filters-menu,
+.popover.sheet .field-menu-form {
+  width: auto;
+}
+.popover.sheet .check-list label,
+.popover.sheet .menu button {
+  min-height: 44px;
+}
+
+/* ---------- Phone: board, settings ---------- */
+@media (max-width: 640px) {
+  /* One column at a time, most of the screen wide, the next one peeking in; it snaps as you swipe. */
+  .board {
+    scroll-snap-type: x mandatory;
+  }
+  .column {
+    flex-basis: 85%;
+    width: 85%;
+    scroll-snap-align: start;
+  }
+  /* Auto-scroll moves the board in small steps while dragging; snapping would undo them. */
+  .is-dragging .board {
+    scroll-snap-type: none;
+  }
+
+  /* Settings fills the screen. */
+  #settings-dialog {
+    width: 100%;
+    height: 100%;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    border-radius: 0;
+  }
+  /* The tab row fades on the side that has more tabs (classes set by settings-dialog.js). */
+  .settings-tabs.more-right {
+    mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+  }
+  .settings-tabs.more-left {
+    mask-image: linear-gradient(to left, #000 calc(100% - 40px), transparent);
+  }
+  .settings-tabs.more-left.more-right {
+    mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent);
+  }
+  /* The storage card: its button goes under the text. */
+  .storage-card {
+    flex-wrap: wrap;
+  }
+  .storage-card > .btn {
+    flex: 1 1 100%;
+    justify-content: center;
   }
 }
 
@@ -2967,11 +3219,14 @@ dialog::backdrop {
   margin-bottom: 8px;
 }
 
-@media (max-width: 760px) {
+/* Notes' pin and delete: always visible on a narrow window or a touch screen. */
+@media (max-width: 760px), (hover: none) {
   .note-pin,
   .notes .task-delete {
     opacity: 1;
   }
+}
+@media (max-width: 760px) {
   /* Icon only on a phone; the name stays for screen readers. */
   .tool-wide-label {
     position: absolute;

@@ -54,8 +54,8 @@
             <kbd aria-hidden="true" id="quick-add-key">q</kbd>
             <button type="submit" class="btn btn-sm primary" id="quick-add-submit">Add</button>
           </div>
-          <p class="hint" id="quick-add-hint">Shortcuts: <code>#project</code> <code>@owner</code> <code>!high</code> <code>^friday</code> · suggestions appear as you type (↑↓, Enter)</p>
-          <p class="hint" id="quick-add-hint-notes" hidden>Click to start writing (or press <code>n</code>).</p>
+          <p class="hint" id="quick-add-hint">Shortcuts: <code>#project</code> <code>@owner</code> <code>!high</code> <code>^friday</code><span class="mouse-only"> · suggestions appear as you type (↑↓, Enter)</span></p>
+          <p class="hint" id="quick-add-hint-notes" hidden><span class="mouse-only">Click</span><span class="touch-only">Tap</span> to start writing<span class="kbd-only"> (or press <code>n</code>)</span>.</p>
         </form>
         </div>
 
@@ -66,6 +66,7 @@
     <dialog id="task-dialog" class="drawer" aria-labelledby="task-dialog-title"></dialog>
     <dialog id="note-dialog" class="drawer note-drawer" aria-labelledby="note-dialog-title"></dialog>
     <dialog id="settings-dialog" class="modal" aria-labelledby="settings-dialog-title"></dialog>
+    <button type="button" id="fab" class="fab" aria-label="Add a task"><svg class="icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button>
     <div id="popover" class="popover" popover></div>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
     <div id="sr-status" class="visually-hidden" role="status" aria-live="assertive"></div>

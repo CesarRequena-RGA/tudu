@@ -1,6 +1,9 @@
 // Tiny DOM helpers so UI code stays declarative without a framework.
 import { splitLinks } from '../links.js';
 
+/** True on a touch screen without hover (phones, tablets): wording says "tap", not keys or clicks. */
+export const isTouch = () => typeof matchMedia === 'function' && matchMedia('(hover: none)').matches;
+
 /**
  * Creates an element. Attributes starting with "on" become event listeners;
  * `class`, `dataset`, `style` and boolean attributes are handled.

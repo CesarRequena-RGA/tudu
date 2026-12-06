@@ -4,7 +4,7 @@
 import { valuesOf } from '../model.js';
 import { addNote, defaultNoteTitle, excerpt, noteFields, removeNote, sortNotes } from '../notes.js';
 import { activeFilterCount, buildGroups, valueForGroup } from '../query.js';
-import { fill, h, icon, linkText } from './dom.js';
+import { fill, h, icon, isTouch, linkText } from './dom.js';
 import { frozenOrder, inlineNote } from './note-panel.js';
 import { quickAddValues } from './quick-add.js';
 import { fieldTag, openFromRow } from './task-list.js';
@@ -39,7 +39,7 @@ export function renderNotes(el, ctx) {
         'div',
         { class: 'empty' },
         h('p', { class: 'empty-title' }, filtered ? 'No notes match' : 'No notes yet'),
-        h('p', { class: 'muted' }, filtered ? 'Try removing a filter or changing the search.' : 'Click the box above (or press n) and start writing.'),
+        h('p', { class: 'muted' }, filtered ? 'Try removing a filter or changing the search.' : isTouch() ? 'Tap the box above and start writing.' : 'Click the box above (or press n) and start writing.'),
       ),
     );
     return;

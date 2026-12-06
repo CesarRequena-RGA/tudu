@@ -57,6 +57,13 @@ export function refreshSettings(dialog, ctx) {
   if (panel && !panel.contains(document.activeElement)) renderPanel(panel, ctx);
 }
 
+/** On a phone the tab row scrolls sideways: fade whichever edge has more tabs past it. */
+function fadeEdges(tabs) {
+  const end = tabs.scrollWidth - tabs.clientWidth;
+  tabs.classList.toggle('more-left', tabs.scrollLeft > 2);
+  tabs.classList.toggle('more-right', tabs.scrollLeft < end - 2);
+}
+
 function build(dialog, ctx) {
   const panel = h('div', { class: 'settings-panel', id: 'settings-panel', role: 'tabpanel', 'aria-labelledby': `settings-tab-${current}` });
   const info = SECTIONS.find((s) => s.id === current);
@@ -72,6 +79,7 @@ function build(dialog, ctx) {
       class: 'settings-tabs',
       role: 'tablist',
       'aria-label': 'Settings sections',
+      onscroll: (event) => fadeEdges(event.currentTarget),
       // Arrow keys move between tabs (the tab list is one stop for Tab).
       onkeydown: (event) => {
         const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
@@ -100,6 +108,12 @@ function build(dialog, ctx) {
       ),
     ),
   );
+
+  // Once it's on screen: bring the open tab into view and fade the edges that hide more tabs.
+  requestAnimationFrame(() => {
+    tabs.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    fadeEdges(tabs);
+  });
 
   fill(dialog,
     h(
@@ -250,6 +264,11 @@ function importPicker(ctx) {
   return importInput;
 }
 
+/** iPhone or iPad (iPadOS reports itself as a Mac, but with touch). */
+const isAppleMobile = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+/** Opened from the Home Screen (or installed as an app), where Safari keeps the data. */
+const isInstalled = () => matchMedia('(display-mode: standalone)').matches || /** @type {any} */ (navigator).standalone === true;
+
 /** @param {HTMLElement} panel */
 function renderStoragePane(panel, ctx) {
   const { store } = ctx;
@@ -283,8 +302,16 @@ function renderStoragePane(panel, ctx) {
         { class: 'muted small' },
         folderSupported
           ? 'Tasks are saved in the folder as todos.json and notes as Markdown files in notes/, so Time Machine and iCloud can back them up. A copy of your tasks also stays in this browser.'
-          : 'To save to a folder, open TuDú in Chrome, Edge, Arc or Brave. Here your tasks and notes stay in this browser: export them now and then.',
+          : isAppleMobile()
+            ? 'iPhone and iPad can’t save to a folder: your tasks and notes stay in this browser. Export them now and then.'
+            : 'To save to a folder, open TuDú in Chrome, Edge, Arc or Brave. Here your tasks and notes stay in this browser: export them now and then.',
       ),
+      !folderSupported && isAppleMobile() && !isInstalled() &&
+        h(
+          'p',
+          { class: 'banner small storage-ios' },
+          'On iPhone and iPad, Safari can clear a website’s data if you don’t open it for a few weeks. To keep your tasks and notes, add TuDú to your Home Screen: tap Share, then “Add to Home Screen”.',
+        ),
     ),
     h(
       'section',

@@ -4,7 +4,7 @@ import { bucketOf, formatDate } from '../dates.js';
 import { getField, isEmojiShortcut, removeTask, setDone, shortcutsOf, toggleValue, valuesOf } from '../model.js';
 import { activeFilterCount, buildGroups, valueForGroup } from '../query.js';
 import { celebrate } from './celebrate.js';
-import { fill, h, icon, linkText } from './dom.js';
+import { fill, h, icon, isTouch, linkText } from './dom.js';
 import { createTask } from './quick-add.js';
 
 /** Groups the user collapsed, and tasks whose subtasks are hidden (kept for the session). */
@@ -29,7 +29,7 @@ export function renderTasks(el, ctx) {
         'div',
         { class: 'empty' },
         h('p', { class: 'empty-title' }, filtered ? 'No tasks match' : 'All clear'),
-        h('p', { class: 'muted' }, filtered ? 'Try removing a filter or changing the search.' : 'Add a task above. Press q anytime to jump there.'),
+        h('p', { class: 'muted' }, filtered ? 'Try removing a filter or changing the search.' : isTouch() ? 'Add a task above.' : 'Add a task above. Press q anytime to jump there.'),
       ),
     );
     return;

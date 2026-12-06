@@ -14,6 +14,7 @@ A simple, friendly to-do app that runs in your browser and saves your tasks and 
 - **Celebrations:** completing a task plays a short random animation with the dog from the logo (it wags, tilts its head, jumps, runs across, or throws bones) and a short bark. Turn the animation or the sound off on its own in Settings › Celebrations ([spec](docs/specs/celebrations.md))
 - **Notes** next to tasks (Tasks | Notes switch in the top bar), with the same fields and tags, formatting, pasted screenshots, and checklist items you can turn into tasks. Each note is a Markdown file other apps can open ([details](#notes))
 - Light and dark mode (follows the system; change it in Settings), keyboard shortcuts, works offline, installable as an app
+- **On a phone:** swipe a task right to complete it or left to delete it (both with Undo), press and hold to drag it, a **+** button to add from anywhere in the list, and menus that open as sheets from the bottom. On iPhone, add TuDú to the Home Screen so Safari keeps your data ([spec](docs/specs/mobile.md))
 
 ## Using it
 
@@ -179,7 +180,7 @@ src/
   storage.js          Folder (File System Access API), localStorage, IndexedDB, export/import
   store.js            State, change notifications, debounced saving; notes saved file by file; reloads and conflict backups when other apps change the files
   app.js              Wiring, keyboard shortcuts
-  ui/                 Rendering (drag.js: pointer-based drag to reorder): top bar (appbar.js), theme, settings (settings-*.js: fields & tags, storage, AI assistant, celebrations, about), toolbar/filters, quick add, task list/board, task panel, note list, note panel, celebrations (celebrate.js: the dog)
+  ui/                 Rendering (drag.js: pointer-based drag to reorder, with press-and-hold on touch; swipe.js: swipe a task to complete or delete it): top bar (appbar.js), theme, settings (settings-*.js: fields & tags, storage, AI assistant, celebrations, about), toolbar/filters, quick add, task list/board, task panel, note list, note panel, celebrations (celebrate.js: the dog)
 mcp/                  Local MCP server (Node, no dependencies), not part of the website
   server.js           MCP over stdio (JSON-RPC), confirmation dialog, apply
   tools.js            Tool and prompt definitions, server instructions

@@ -2,10 +2,13 @@
 // HTML drag API, so it can show a lifted card, open a live gap that other tasks animate around,
 // auto-scroll under the fixed header, and be cancelled with Esc.
 // Keyboard: on a task's ⋮⋮ handle, ↑/↓ move it, ←/→ move it to the previous/next group.
+// Touch: from the handle right away, or press and hold anywhere on the task (the handle is hidden
+// in a phone's list), so a plain swipe still scrolls.
 
 import { applyMove, valueForGroup } from '../query.js';
 
 const START_DISTANCE = 6; // px the pointer must move before a press becomes a drag
+const LONG_PRESS = 450; // ms a touch must stay still on a task to pick it up
 const EDGE = 64; // px from an edge where auto-scroll kicks in
 const MAX_SCROLL_SPEED = 18; // px per frame
 const ANIMATION = { duration: 180, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' };
@@ -28,15 +31,35 @@ export function setupDrag(root, ctx) {
     const li = /** @type {HTMLElement | null} */ (target.closest('.task'));
     if (!li || !root.contains(li)) return;
     const onHandle = Boolean(target.closest('.drag-handle'));
-    // Touch drags only from the handle, so swiping the list still scrolls it.
-    if (event.pointerType === 'touch' && !onHandle) return;
     if (!onHandle && target.closest(NO_DRAG)) return;
-    press = { li, x: event.clientX, y: event.clientY, pointerId: event.pointerId };
+    press = { li, x: event.clientX, y: event.clientY, pointerId: event.pointerId, timer: 0 };
+    // Touch off the handle: only a press held still picks the task up, so swiping still scrolls.
+    if (event.pointerType === 'touch' && !onHandle) {
+      const p = press;
+      p.timer = window.setTimeout(() => {
+        if (press !== p || drag) return;
+        press = null;
+        navigator.vibrate?.(10);
+        start(p, { clientX: p.x, clientY: p.y });
+      }, LONG_PRESS);
+    }
   });
+
+  // Once a long press has picked a task up, moving the finger drags it instead of scrolling.
+  root.addEventListener('touchmove', (event) => drag && event.cancelable && event.preventDefault(), { passive: false });
+  // …and Android doesn't open its long-press menu over it.
+  root.addEventListener('contextmenu', (event) => (drag || press?.timer) && event.preventDefault());
+
+  const clearPress = () => {
+    if (press?.timer) clearTimeout(press.timer);
+    press = null;
+  };
 
   window.addEventListener('pointermove', (event) => {
     if (press && event.pointerId === press.pointerId && !drag) {
       if (Math.hypot(event.clientX - press.x, event.clientY - press.y) < START_DISTANCE) return;
+      // A touch waiting for its long press moved first: it's a scroll or a swipe, not a drag.
+      if (press.timer) return clearPress();
       start(press, event);
       press = null;
     }
@@ -49,11 +72,11 @@ export function setupDrag(root, ctx) {
   });
 
   window.addEventListener('pointerup', (event) => {
-    press = null;
+    clearPress();
     if (drag && event.pointerId === drag.pointerId) finish(true);
   });
   window.addEventListener('pointercancel', () => {
-    press = null;
+    clearPress();
     if (drag) finish(false);
   });
   window.addEventListener('keydown', (event) => {
@@ -150,19 +173,22 @@ export function setupDrag(root, ctx) {
   /** Scrolls the task area (and the board sideways) when dragging near an edge. */
   function autoScroll() {
     if (!drag) return;
+    // The task area scrolls inside .main on a wide window, and the whole page on a phone.
     const main = /** @type {HTMLElement} */ (document.querySelector('.main'));
-    const mainRect = main.getBoundingClientRect();
+    const inner = main.scrollHeight > main.clientHeight;
+    const scroller = inner ? main : /** @type {HTMLElement} */ (document.scrollingElement);
+    const area = inner ? main.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
     // The fixed header covers the top of the scroll area, so the "top edge" is its bottom.
-    const header = document.getElementById('main-top')?.getBoundingClientRect();
-    const top = Math.max(mainRect.top, header?.bottom ?? mainRect.top);
+    const header = inner ? document.getElementById('main-top')?.getBoundingClientRect() : null;
+    const top = Math.max(area.top, header?.bottom ?? area.top);
     const speed = (distance) => Math.min(MAX_SCROLL_SPEED, Math.ceil(distance / 3));
     let scrolled = false;
 
-    if (drag.y < top + EDGE && main.scrollTop > 0) {
-      main.scrollTop -= speed(top + EDGE - drag.y);
+    if (drag.y < top + EDGE && scroller.scrollTop > 0) {
+      scroller.scrollTop -= speed(top + EDGE - drag.y);
       scrolled = true;
-    } else if (drag.y > mainRect.bottom - EDGE) {
-      main.scrollTop += speed(drag.y - (mainRect.bottom - EDGE));
+    } else if (drag.y > area.bottom - EDGE) {
+      scroller.scrollTop += speed(drag.y - (area.bottom - EDGE));
       scrolled = true;
     }
     const board = root.classList.contains('board') ? root : null;

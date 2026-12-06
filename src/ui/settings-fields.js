@@ -6,7 +6,7 @@ import {
   SHORTCUT_EMOJIS, SHORTCUT_MAX_LENGTH, addField, canBeMultiple, cleanShortcut, ensureOption, isEmojiShortcut, removeField,
   removeOption, setFieldMultiple, setOptionShortcut, valuesOf,
 } from '../model.js';
-import { fill, h, icon } from './dom.js';
+import { fill, h, icon, isTouch } from './dom.js';
 import { searchEmojis } from '../emoji-search.js';
 import { closePopover, menuButtonAttrs, openPopover } from './popover.js';
 
@@ -201,7 +201,7 @@ function fieldDetail(field, edit, ctx) {
               },
             }),
           ),
-          h('p', { class: 'muted small values-hint' }, 'Click a color to change it. ', icon('shortcut', 12), ' adds a one-click shortcut to every task.'),
+          h('p', { class: 'muted small values-hint' }, isTouch() ? 'Tap a color to change it. ' : 'Click a color to change it. ', icon('shortcut', 12), ' adds a one-click shortcut to every task.'),
         )
       : h(
           'p',
